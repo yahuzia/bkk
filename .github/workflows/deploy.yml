@@ -1,4 +1,4 @@
-﻿name: Auto Deploy ke VPS BKK
+name: Auto Deploy ke VPS BKK
 
 on:
   push:
