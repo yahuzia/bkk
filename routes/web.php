@@ -28,6 +28,8 @@ Route::get('/lowongan', [LowonganController::class, 'publik'])->name('lowongan.p
 Route::get('/lowongan/{lowongan}', [LowonganController::class, 'show'])->name('lowongan.show');
 Route::post('/lowongan/{lowongan}/laporkan', [LowonganController::class, 'laporkan'])->name('lowongan.laporkan');
 Route::get('/job-fair', [JobFairController::class, 'publicList'])->name('jobfair.publik');
+Route::get('/job-fair/gerbang/{gateToken}', [JobFairController::class, 'gatePublicForm'])->name('jobfair.gate.form');
+Route::post('/job-fair/gerbang/{gateToken}', [JobFairController::class, 'gatePublicStore'])->name('jobfair.gate.store');
 Route::post('/job-fair/{jobfair}/daftar-umum', [JobFairController::class, 'registerPublic'])->name('jobfair.public.register');
 Route::post('/job-fair/cek-tiket', [JobFairController::class, 'lookupPublicTicket'])->name('jobfair.public.lookup');
 Route::get('/job-fair/tiket/{token}', [JobFairController::class, 'publicTicket'])->name('jobfair.public.ticket');
@@ -143,6 +145,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/jobfair/company/{company}/print-interview', [JobFairController::class, 'printInterviewSign'])->name('admin.jobfair.company.print-interview');
     Route::get('/admin/jobfair/{jobfair}/scan', [JobFairController::class, 'scanPage'])->name('admin.jobfair.scan');
     Route::post('/admin/jobfair/{jobfair}/scan', [JobFairController::class, 'scanSubmit'])->name('admin.jobfair.scan.submit');
+    Route::get('/admin/jobfair/{jobfair}/print-gerbang', [JobFairController::class, 'printGatePoster'])->name('admin.jobfair.print-gate');
+    Route::post('/admin/jobfair/{jobfair}/regenerate-gate-token', [JobFairController::class, 'regenerateGateToken'])->name('admin.jobfair.regenerate-gate');
     Route::post('/admin/jobfair/{jobfair}/daftar-umum', [JobFairController::class, 'adminRegisterPublic'])->name('admin.jobfair.public.store');
     Route::get('/admin/jobfair/peserta/{participant}/cv', [JobFairController::class, 'adminPublicCvDownload'])->name('admin.jobfair.participant.cv');
     Route::get('/admin/jobfair/{jobfair}/presensi/export', [JobFairController::class, 'exportAttendance'])->name('admin.jobfair.attendance.export');

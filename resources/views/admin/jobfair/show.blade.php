@@ -15,6 +15,9 @@
     <div class="flex flex-wrap gap-2">
         @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
             <a href="{{ route('admin.jobfair.scan', $event) }}" class="btn-primary"><i class="fas fa-qrcode"></i><span>Scan QR Check-In</span></a>
+            @if($event->terbuka_untuk_umum)
+                <a href="{{ route('admin.jobfair.print-gate', $event) }}" target="_blank" class="btn-secondary border-emerald-300 text-emerald-800 hover:bg-emerald-50"><i class="fas fa-print text-emerald-600"></i><span>Cetak A4 QR Gerbang Umum</span></a>
+            @endif
             <a href="{{ route('admin.jobfair.edit', $event) }}" class="btn-secondary">Edit &amp; Panitia</a>
         @endif
         <a href="{{ route('admin.jobfair.index') }}" class="btn-secondary">Kembali</a>
@@ -155,13 +158,29 @@
 @endphp
 
 @if($event->terbuka_untuk_umum && auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
-<div class="card mb-6 border-brand-200 bg-brand-50/30">
-    <details>
-        <summary class="cursor-pointer font-bold text-sm text-slate-900 flex items-center justify-between">
-            <span><i class="fas fa-user-plus text-brand-600 mr-2"></i>Pendaftaran Cepat Peserta Umum di Meja Registrasi (On-The-Spot)</span>
-            <span class="text-xs font-semibold text-brand-700">Buka Formulir &darr;</span>
+<div class="card mb-6 border-emerald-200 bg-gradient-to-r from-emerald-50/60 via-white to-slate-50">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700"><i class="fas fa-door-open mr-1"></i>QR Gerbang Check-In Mandiri (Peserta Umum)</div>
+            <p class="text-xs text-slate-600 max-w-2xl">
+                Tempelkan poster A4 QR ini di gerbang masuk agar pengunjung umum <strong>mengisi sendiri data diri &amp; upload CV PDF dari HP masing-masing</strong> (panitia tidak perlu mengetik manual), dan statusnya otomatis tercatat <strong>HADIR</strong>.
+            </p>
+            <div class="text-[11px] font-mono text-slate-500 break-all">Tautan Gerbang: {{ $event->gate_public_url }}</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <a href="{{ route('admin.jobfair.print-gate', $event) }}" target="_blank" class="btn-primary text-xs"><i class="fas fa-print"></i><span>Cetak Poster A4 Gerbang</span></a>
+            <form method="POST" action="{{ route('admin.jobfair.regenerate-gate', $event) }}" onsubmit="return confirm('Acak ulang token QR Gerbang? Poster QR lama tidak akan bisa dipakai lagi.')">
+                @csrf
+                <button type="submit" class="btn-secondary text-xs"><i class="fas fa-sync-alt"></i><span>Acak Ulang QR</span></button>
+            </form>
+        </div>
+    </div>
+
+    <details class="mt-4 pt-3 border-t border-emerald-200/70">
+        <summary class="cursor-pointer font-semibold text-xs text-slate-700 hover:text-brand-600 inline-flex items-center gap-1.5">
+            <i class="fas fa-user-plus text-brand-600"></i><span>Bantuan panitia: daftarkan peserta umum secara manual (jika HP pengunjung bermasalah)</span>
         </summary>
-        <form method="POST" action="{{ route('admin.jobfair.public.store', $event) }}" enctype="multipart/form-data" class="mt-4 pt-4 border-t border-brand-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <form method="POST" action="{{ route('admin.jobfair.public.store', $event) }}" enctype="multipart/form-data" class="mt-3 pt-3 border-t border-emerald-200/60 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             @csrf
             <div><label class="label text-xs">Nama Lengkap *</label><input name="umum_nama" class="input text-xs" required></div>
             <div><label class="label text-xs">No. HP / WhatsApp *</label><input name="umum_phone" class="input text-xs" required></div>

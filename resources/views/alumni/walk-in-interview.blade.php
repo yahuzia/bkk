@@ -135,6 +135,15 @@
     </div>
 
     {{-- 2. Scanner QR Stan Perusahaan --}}
+    @if(isset($unCheckedEvents) && $unCheckedEvents->isNotEmpty())
+        <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-4 text-xs flex items-start gap-3">
+            <i class="fas fa-door-open text-amber-600 text-base mt-0.5 shrink-0"></i>
+            <div>
+                <div class="font-bold text-sm">Wajib Check-In di Gerbang BKK Terlebih Dahulu</div>
+                <p class="mt-0.5 leading-relaxed">Sebelum memindai QR Stan perusahaan di lokasi Job Fair, pastikan Tiket QR Anda sudah di-scan oleh panitia BKK di gerbang masuk agar status Anda tercatat <strong>Hadir</strong>.</p>
+            </div>
+        </div>
+    @endif
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="card">
             <div class="flex items-center justify-between mb-3">

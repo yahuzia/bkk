@@ -58,7 +58,7 @@
             <div class="text-[11px] font-bold uppercase tracking-wider text-brand-700">QR Stan Perusahaan (Untuk Di-scan Peserta)</div>
             <div class="text-lg font-mono font-extrabold tracking-wider text-slate-900 mt-0.5">{{ $company->qr_token }}</div>
             <p class="text-xs text-slate-600 mt-0.5">
-                Tunjukkan QR ini agar peserta alumni maupun umum dapat langsung memindainya untuk melamar{{ $company->butuh_ruang_interview ? ' & masuk antrean Walk-In Interview' : '' }}.
+                Cukup tampilkan QR Stan ini (atau papan A4 dari BKK) di meja Anda. Peserta tinggal memindai dari HP untuk melamar{{ $company->butuh_ruang_interview ? ' & masuk antrean Walk-In Interview' : '' }} &mdash; <strong>perusahaan tidak perlu scan tiket peserta</strong>.
             </p>
         </div>
     </div>
@@ -68,62 +68,30 @@
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-    <div class="card">
-        <div class="flex items-center justify-between mb-3">
-            <div>
-                <h2 class="text-base font-bold text-slate-900">Scan QR Peserta di Stan Perusahaan</h2>
-                <p class="text-xs text-slate-500">Pindai QR tiket peserta alumni maupun umum yang datang ke stan untuk memasukkan mereka ke antrean wawancara.</p>
-            </div>
-            <span id="boothCamStatus" class="badge badge-slate">Kamera Nonaktif</span>
-        </div>
-
-        <div class="bg-slate-900 rounded-xl overflow-hidden aspect-video flex items-center justify-center relative mb-3">
-            <video id="boothQrVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
-            <canvas id="boothQrCanvas" class="hidden"></canvas>
-            <div id="boothQrPlaceholder" class="text-center text-slate-400 px-6">
-                <i class="fas fa-qrcode text-3xl mb-2 block opacity-70"></i>
-                <p class="text-xs">Klik <strong>Aktifkan Kamera Stan</strong> atau ketik kode tiket di sebelah kanan.</p>
-            </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="boothStartCam" class="btn-primary text-xs"><i class="fas fa-camera"></i><span>Aktifkan Kamera Stan</span></button>
-            <button type="button" id="boothStopCam" class="btn-secondary text-xs hidden"><i class="fas fa-stop"></i><span>Matikan</span></button>
-            <label class="btn-secondary text-xs cursor-pointer">
-                <i class="fas fa-image"></i><span>Scan Foto QR</span>
-                <input type="file" id="boothQrFile" accept="image/*" capture="environment" class="hidden">
-            </label>
-        </div>
-        <p id="boothCamHint" class="text-xs text-slate-500 mt-2"></p>
-    </div>
-
-    <div class="card">
-        <h2 class="text-base font-bold text-slate-900 mb-1">Input Kode Tiket / Scanner USB Stan</h2>
-        <p class="text-xs text-slate-500 mb-4">Scan QR alumni (baik yang sudah pre-apply maupun walk-in) untuk mencatat antrean wawancara.</p>
-
-        <form id="boothScanForm" method="POST" action="{{ route('perusahaan.jobfair.stan.scan', $jobfair) }}" class="space-y-3">
-            @csrf
-            <div>
-                <label class="label">Kode Tiket / URL Check-in Peserta</label>
-                <input id="booth_qr_input" name="qr_input" class="input font-mono text-sm" autofocus autocomplete="off" placeholder="Contoh: AB12CD34EF56" required>
-                @error('qr_input')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
-            </div>
-            <button type="submit" class="btn-primary w-full"><i class="fas fa-user-plus"></i><span>Masukkan ke Antrean Interview</span></button>
-        </form>
-    </div>
-</div>
-
 <div class="card">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-        <h2 class="text-base font-bold text-slate-900">Daftar Pre-Apply CV &amp; Antrean Wawancara ({{ $applications->count() }})</h2>
-        @if($applications->isNotEmpty())
-            <div class="flex flex-wrap gap-2">
+        <div>
+            <h2 class="text-base font-bold text-slate-900">Daftar Pre-Apply CV &amp; Antrean Wawancara ({{ $applications->count() }})</h2>
+            <p class="text-xs text-slate-500">Pelamar otomatis muncul di daftar ini setelah peserta memindai QR Stan atau melakukan Pre-Apply.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if($applications->isNotEmpty())
                 <a href="{{ route('perusahaan.jobfair.stan.export', $jobfair) }}" class="btn-secondary py-1.5 px-3 text-xs"><i class="fas fa-file-csv"></i><span>Ekspor CSV</span></a>
                 <a href="{{ route('perusahaan.jobfair.stan.export', [$jobfair, 'format' => 'xls']) }}" class="btn-secondary py-1.5 px-3 text-xs"><i class="fas fa-file-excel"></i><span>Ekspor Excel</span></a>
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
+    <details class="mb-4">
+        <summary class="cursor-pointer text-[11px] font-semibold text-slate-500 hover:text-brand-600 inline-flex items-center gap-1">
+            <i class="fas fa-keyboard"></i><span>Input darurat kode tiket (jika HP peserta bermasalah)</span>
+        </summary>
+        <form id="boothScanForm" method="POST" action="{{ route('perusahaan.jobfair.stan.scan', $jobfair) }}" class="mt-2 flex flex-wrap gap-2 items-center bg-slate-50 border border-slate-200 rounded-xl p-2.5 max-w-md">
+            @csrf
+            <input id="booth_qr_input" name="qr_input" class="input font-mono text-xs flex-1 min-w-[180px]" autocomplete="off" placeholder="Kode Tiket 12 karakter (mis. AB12CD34EF56)" required>
+            <button type="submit" class="btn-secondary py-1.5 px-3 text-xs shrink-0"><i class="fas fa-user-plus"></i><span>Catat Manual</span></button>
+        </form>
+        @error('qr_input')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
+    </details>
     <div class="overflow-x-auto">
         <table class="w-full text-sm">
             <thead>
@@ -256,7 +224,6 @@
 
 @push('scripts')
 <script src="{{ asset('js/qrcode.min.js') }}"></script>
-<script src="{{ asset('js/jsQR.js') }}"></script>
 <script>
 (function () {
     const boothScanUrl = @json(route('alumni.walk-in-interview', ['stan' => $company->qr_token]));
@@ -319,104 +286,6 @@
         a.download = 'QR-{{ $company->qr_token }}.png';
         a.click();
     };
-    const startBtn = document.getElementById('boothStartCam');
-    const stopBtn = document.getElementById('boothStopCam');
-    const fileInput = document.getElementById('boothQrFile');
-    const video = document.getElementById('boothQrVideo');
-    const canvas = document.getElementById('boothQrCanvas');
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const placeholder = document.getElementById('boothQrPlaceholder');
-    const statusBadge = document.getElementById('boothCamStatus');
-    const hint = document.getElementById('boothCamHint');
-    const input = document.getElementById('booth_qr_input');
-    const form = document.getElementById('boothScanForm');
-
-    let stream = null, rafId = null, submitting = false;
-
-    function stopCam() {
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
-        if (stream) stream.getTracks().forEach(t => t.stop());
-        stream = null;
-        video.srcObject = null;
-        video.classList.add('hidden');
-        placeholder.classList.remove('hidden');
-        startBtn.classList.remove('hidden');
-        stopBtn.classList.add('hidden');
-        statusBadge.textContent = 'Kamera Nonaktif';
-        statusBadge.className = 'badge badge-slate';
-    }
-
-    function decoded(val) {
-        if (!val || submitting) return;
-        submitting = true;
-        input.value = val.trim();
-        stopCam();
-        form.submit();
-    }
-
-    function tick() {
-        if (submitting || !stream) return;
-        if (video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0) {
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            if (typeof jsQR === 'function') {
-                const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-                if (code?.data) { decoded(code.data); return; }
-            }
-        }
-        rafId = requestAnimationFrame(tick);
-    }
-
-    startBtn?.addEventListener('click', async () => {
-        if (!navigator.mediaDevices?.getUserMedia) {
-            hint.textContent = 'Kamera tidak didukung di browser/konteks ini. Gunakan "Scan Foto QR" atau ketik kode.';
-            return;
-        }
-        try {
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-            } catch (_) {
-                stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-            }
-            video.srcObject = stream;
-            await video.play();
-            video.classList.remove('hidden');
-            placeholder.classList.add('hidden');
-            startBtn.classList.add('hidden');
-            stopBtn.classList.remove('hidden');
-            statusBadge.textContent = 'Memindai QR...';
-            statusBadge.className = 'badge badge-green';
-            rafId = requestAnimationFrame(tick);
-        } catch (err) {
-            hint.textContent = 'Gagal membuka kamera: ' + (err.message || err.name);
-        }
-    });
-
-    stopBtn?.addEventListener('click', stopCam);
-
-    fileInput?.addEventListener('change', function () {
-        const f = this.files?.[0];
-        if (!f || typeof jsQR !== 'function') return;
-        const r = new FileReader();
-        r.onload = (ev) => {
-            const img = new Image();
-            img.onload = () => {
-                canvas.width = img.width;
-                canvas.height = img.height;
-                ctx.drawImage(img, 0, 0);
-                const d = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const code = jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
-                if (code?.data) decoded(code.data);
-                else hint.textContent = 'QR tidak terbaca pada gambar.';
-            };
-            img.src = ev.target.result;
-        };
-        r.readAsDataURL(f);
-        this.value = '';
-    });
 })();
 </script>
 @endpush

@@ -134,6 +134,15 @@
 
     {{-- Daftar Stan & Scan QR Stan --}}
     @if($event->status === 'dibuka' && $event->terbuka_untuk_umum)
+    @if(!$participant->checked_in_at)
+        <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-4 text-xs flex items-start gap-3 no-print">
+            <i class="fas fa-door-open text-amber-600 text-base mt-0.5 shrink-0"></i>
+            <div>
+                <div class="font-bold text-sm">Wajib Check-In di Gerbang BKK Terlebih Dahulu</div>
+                <p class="mt-0.5 leading-relaxed">Anda dapat melakukan <strong>Pre-Apply</strong> online dari daftar stan, tetapi untuk <strong>Scan QR Stan</strong> di lokasi hari-H, status Anda harus sudah <strong>Check-In (Hadir)</strong> terlebih dahulu dengan menunjukkan Tiket QR di atas ke panitia gerbang atau memindai <strong>QR Gerbang Umum</strong> di pintu masuk.</p>
+            </div>
+        </div>
+    @endif
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
         <div class="card">
             <h2 class="text-base font-bold text-slate-900 mb-1">Scan QR Stan Perusahaan</h2>

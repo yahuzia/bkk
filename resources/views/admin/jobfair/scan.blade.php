@@ -9,6 +9,9 @@
         <p class="text-sm text-slate-600">{{ $event->nama }} &middot; Hadir <span class="font-bold text-emerald-700">{{ $event->hadir_count }}</span> dari <span class="font-bold text-slate-900">{{ $event->participants_count }}</span> pendaftar</p>
     </div>
     <div class="flex flex-wrap gap-2">
+        @if($event->terbuka_untuk_umum)
+            <a href="{{ route('admin.jobfair.print-gate', $event) }}" target="_blank" class="btn-secondary border-emerald-300 text-emerald-800 hover:bg-emerald-50"><i class="fas fa-print text-emerald-600"></i><span>Cetak A4 QR Gerbang Umum</span></a>
+        @endif
         <a href="{{ route('admin.jobfair.show', $event) }}" class="btn-secondary">&larr; Kembali ke Event</a>
     </div>
 </div>
@@ -89,12 +92,10 @@
         </div>
 
         <div class="card bg-slate-50 border-slate-200">
-            <h3 class="text-sm font-bold text-slate-900 mb-2"><i class="fas fa-info-circle text-brand-600 mr-1.5"></i>Cara Kerja Scan QR Job Fair</h3>
+            <h3 class="text-sm font-bold text-slate-900 mb-2"><i class="fas fa-info-circle text-brand-600 mr-1.5"></i>Alur Check-In &amp; Stan Job Fair (1 Arah)</h3>
             <ul class="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
-                <li><strong>Alumni</strong> mendaftar Job Fair dari akunnya lalu membuka menu <strong>Lihat Tiket QR Saya</strong> (berisi QR Code + kode 12 karakter).</li>
-                <li><strong>Panitia BKK</strong> dapat check-in dengan:
-                    <span class="block mt-1 text-slate-500">(a) Klik <strong>Aktifkan Kamera</strong> lalu arahkan QR alumni ke kotak hijau, (b) Klik <strong>Scan dari Foto / Gambar</strong>, (c) Ketik kode 12 karakter / pakai scanner USB, atau (d) Klik <strong>Buka Check-in</strong> pada daftar peserta.</span>
-                </li>
+                <li><strong>Di Gerbang BKK (Check-In Kehadiran):</strong> Panitia memindai <strong>Tiket QR Peserta</strong> (alumni maupun peserta umum) satu kali di sini melalui kamera, foto QR, kode 12 karakter, atau scanner USB.</li>
+                <li><strong>Di Stan Perusahaan:</strong> Perusahaan cukup memajang <strong>QR Stan / Tanda Tenant A4</strong>; peserta memindai QR stan dari HP masing-masing untuk melamar dan masuk antrean Walk-In (perusahaan tidak perlu scan balik peserta).</li>
             </ul>
         </div>
     </div>

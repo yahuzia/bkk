@@ -67,6 +67,7 @@ class JobFairController extends Controller
     public function show(JobFair $jobfair)
     {
         $this->admin();
+        $jobfair->ensureGateToken();
         $jobfair->load(['participants.alumni.user', 'participants.alumni.jurusan', 'companies.perusahaan', 'companies.applications']);
         $event = $jobfair;
 
@@ -276,6 +277,7 @@ class JobFairController extends Controller
     public function scanPage(JobFair $jobfair)
     {
         $this->manage();
+        $jobfair->ensureGateToken();
         $jobfair->loadCount([
             'participants',
             'participants as hadir_count' => fn ($q) => $q->where('status', 'hadir'),
@@ -477,10 +479,48 @@ class JobFairController extends Controller
         $result = $this->createOrFindPublicParticipant($request, $jobfair, false);
         $participant = $result['participant'];
         $msg = $result['was_existing']
-            ? 'Data pendaftaran Anda sudah tercatat sebelumnya. Berikut Tiket QR & Portal Stan Job Fair Anda.'
-            : 'Pendaftaran peserta umum berhasil! Simpan Tiket QR ini untuk check-in gerbang, melamar stan, dan memantau antrean Walk-In Interview.';
+            ? 'Data pendaftaran Anda sudah tercatat sebelumnya. Berikut Tiket QR Anda.'
+            : 'Pendaftaran peserta umum berhasil! Setibanya di lokasi Job Fair, tunjukkan Tiket QR ini (atau scan QR Gerbang Umum) agar tercatat HADIR sebelum masuk ke stan.';
 
         return redirect()->route('jobfair.public.ticket', $participant->token)->with('success', $msg);
+    }
+
+    public function gatePublicForm(string $gateToken)
+    {
+        $event = JobFair::where('gate_token', strtoupper(trim($gateToken)))->firstOrFail();
+
+        return view('pages.jobfair-gate-form', compact('event'));
+    }
+
+    public function gatePublicStore(Request $request, string $gateToken)
+    {
+        $event = JobFair::where('gate_token', strtoupper(trim($gateToken)))->firstOrFail();
+        abort_unless($event->status === 'dibuka' && $event->terbuka_untuk_umum, 403, 'Check-in gerbang peserta umum untuk event ini tidak aktif.');
+
+        $result = $this->createOrFindPublicParticipant($request, $event, true);
+        $participant = $result['participant'];
+
+        return redirect()
+            ->route('jobfair.public.ticket', $participant->token)
+            ->with('success', 'Check-in gerbang berhasil! Status Anda sudah HADIR dan siap memindai QR Stan perusahaan.');
+    }
+
+    public function printGatePoster(JobFair $jobfair)
+    {
+        $this->manage();
+        abort_unless($jobfair->terbuka_untuk_umum, 403, 'Event ini belum mengaktifkan pendaftaran untuk umum.');
+        $jobfair->ensureGateToken();
+
+        return view('admin.jobfair.print-gate', ['event' => $jobfair]);
+    }
+
+    public function regenerateGateToken(JobFair $jobfair)
+    {
+        $this->manage();
+        $jobfair->update(['gate_token' => JobFair::generateGateToken()]);
+        ActivityLog::record('jobfair_gate_token', "Token QR Gerbang {$jobfair->nama} diperbarui.", $jobfair);
+
+        return back()->with('success', 'Token QR Gerbang Umum berhasil diperbarui. Cetak ulang poster QR gerbang jika diperlukan.');
     }
 
     public function adminRegisterPublic(Request $request, JobFair $jobfair)
@@ -580,6 +620,10 @@ class JobFairController extends Controller
             return back()->withErrors(['qr_input' => "Barcode / kode stan \"{$data['qr_input']}\" tidak ditemukan pada event {$participant->jobFair->nama}."])->withInput();
         }
 
+        if (! $participant->checked_in_at) {
+            return back()->withErrors(['qr_input' => 'Anda wajib check-in di gerbang BKK terlebih dahulu sebelum memindai QR Stan perusahaan. Tunjukkan Tiket QR Anda ke panitia gerbang atau scan QR Gerbang Umum di pintu masuk.'])->withInput();
+        }
+
         $result = $this->recordBoothEntryForParticipant($company, $participant, 'public_scan');
         $app = $result['app'];
         $companyName = $company->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra';
@@ -662,7 +706,16 @@ class JobFairController extends Controller
             ->where('status', '!=', 'batal')
             ->get();
 
-        return view('alumni.walk-in-interview', compact('alumni', 'applications', 'openWalkInCompanies'));
+        $checkedInEventIds = JobFairParticipant::where('alumni_id', $alumni->id)
+            ->whereNotNull('checked_in_at')
+            ->pluck('job_fair_id')
+            ->all();
+
+        $unCheckedEvents = JobFair::where('status', 'dibuka')
+            ->whereNotIn('id', $checkedInEventIds)
+            ->get();
+
+        return view('alumni.walk-in-interview', compact('alumni', 'applications', 'openWalkInCompanies', 'checkedInEventIds', 'unCheckedEvents'));
     }
 
     public function alumniScanBooth(Request $request)
@@ -679,6 +732,16 @@ class JobFairController extends Controller
 
         if (! $company) {
             return back()->withErrors(['qr_input' => "Barcode / kode stan \"{$raw}\" tidak ditemukan pada Job Fair yang sedang dibuka."])->withInput();
+        }
+
+        $participant = JobFairParticipant::where('job_fair_id', $company->job_fair_id)
+            ->where('alumni_id', $alumni->id)
+            ->first();
+
+        if (! $participant || ! $participant->checked_in_at) {
+            return back()->withErrors([
+                'qr_input' => "Anda wajib check-in di gerbang BKK terlebih dahulu pada event {$company->jobFair->nama} sebelum memindai QR Stan perusahaan.",
+            ])->withInput();
         }
 
         $result = $this->recordBoothEntry($company, $alumni, 'alumni_scan');
@@ -772,6 +835,10 @@ class JobFairController extends Controller
 
         if (! $participant || (! $participant->alumni && ! $participant->is_umum)) {
             return back()->withErrors(['qr_input' => "Tiket dengan kode \"{$token}\" tidak terdaftar pada event {$jobfair->nama}."]);
+        }
+
+        if (! $participant->checked_in_at) {
+            return back()->withErrors(['qr_input' => "Peserta {$participant->nama_peserta} ({$token}) belum check-in di gerbang BKK. Arahkan peserta check-in di gerbang terlebih dahulu."]);
         }
 
         $result = $participant->alumni
@@ -1122,14 +1189,7 @@ class JobFairController extends Controller
         ?string $customPosisi,
         ?string $customCatatan
     ): array {
-        if ($source !== 'pre_apply' && ! $participant->checked_in_at) {
-            $participant->update([
-                'status' => 'hadir',
-                'checked_in_at' => now(),
-                'checked_in_by' => Auth::id(),
-            ]);
-        }
-
+        // Presensi check-in acara hanya dicatat oleh panitia di gerbang BKK; di stan langsung catat lamaran/antrean.
         $isWalkIn = $source !== 'pre_apply' && (bool) $company->butuh_ruang_interview;
         $targetLamaranStatus = $isWalkIn ? 'wawancara' : 'dikirim';
         $lamaran = $alumni
