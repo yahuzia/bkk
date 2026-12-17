@@ -123,7 +123,7 @@
                             <div>
                                 <a href="{{ route('perusahaan.jobfair.application.cv', $app) }}" class="text-brand-600 font-semibold hover:underline">
                                     @if($app->is_umum)
-                                        <i class="fas fa-id-card mr-1"></i>Lihat Profil{{ $app->participant?->umum_cv_path ? ' & CV PDF' : '' }}
+                                        <i class="fas fa-id-card mr-1"></i>Lihat Profil{{ $app->participant?->umum_cv_path ? ' & CV' : '' }}
                                     @else
                                         <i class="fas fa-file-alt mr-1"></i>Lihat CV ({{ $app->alumni?->sertifikats->count() ?? 0 }} sertifikat)
                                     @endif

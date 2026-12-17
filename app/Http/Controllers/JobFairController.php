@@ -12,6 +12,7 @@ use App\Models\Lamaran;
 use App\Models\Lowongan;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\ImageService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -21,6 +22,8 @@ use Illuminate\Support\Str;
 
 class JobFairController extends Controller
 {
+    public function __construct(private ImageService $images) {}
+
     private function admin()
     {
         abort_unless(Auth::user() && Auth::user()->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah', 'guru_kaprog']), 403);
@@ -1313,7 +1316,7 @@ class JobFairController extends Controller
             'umum_pendidikan' => ['required', 'string', 'max:100'],
             'umum_asal_sekolah' => ['nullable', 'string', 'max:150'],
             'umum_keahlian' => ['nullable', 'string', 'max:255'],
-            'umum_cv' => ['nullable', 'file', 'mimes:pdf', 'max:2048'],
+            'umum_cv' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
         $nik = trim((string) ($data['umum_nik'] ?? '')) ?: null;
@@ -1335,7 +1338,8 @@ class JobFairController extends Controller
             if ($cvPath && Storage::disk('local')->exists($cvPath)) {
                 Storage::disk('local')->delete($cvPath);
             }
-            $cvPath = $request->file('umum_cv')->store('jobfair-umum-cv', 'local');
+            $stored = $this->images->storeDocument($request->file('umum_cv'), 'jobfair-umum-cv', 'local');
+            $cvPath = $stored['path'];
         }
 
         if ($existing) {
@@ -1435,14 +1439,15 @@ class JobFairController extends Controller
 
     private function servePublicCvFile(JobFairParticipant $participant, bool $inline = false)
     {
-        abort_unless($participant->umum_cv_path && Storage::disk('local')->exists($participant->umum_cv_path), 404, 'Berkas CV PDF tidak tersedia.');
+        abort_unless($participant->umum_cv_path && Storage::disk('local')->exists($participant->umum_cv_path), 404, 'Berkas CV tidak tersedia.');
         $safeName = preg_replace('/[^A-Za-z0-9\-]/', '-', Str::ascii($participant->nama_peserta ?: 'Pelamar-Umum'));
+        $ext = strtolower(pathinfo($participant->umum_cv_path, PATHINFO_EXTENSION) ?: 'pdf');
 
         if ($inline) {
-            return Storage::disk('local')->response($participant->umum_cv_path, "CV-{$safeName}.pdf");
+            return Storage::disk('local')->response($participant->umum_cv_path, "CV-{$safeName}.{$ext}");
         }
 
-        return Storage::disk('local')->download($participant->umum_cv_path, "CV-{$safeName}.pdf");
+        return Storage::disk('local')->download($participant->umum_cv_path, "CV-{$safeName}.{$ext}");
     }
 
     private function syncBoothLamaran(

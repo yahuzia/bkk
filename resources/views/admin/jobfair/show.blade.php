@@ -210,7 +210,7 @@
             <div><label class="label text-xs">Asal Sekolah / Domisili</label><input name="umum_asal_sekolah" class="input text-xs"></div>
             <div><label class="label text-xs">Email</label><input type="email" name="umum_email" class="input text-xs"></div>
             <div class="md:col-span-2"><label class="label text-xs">Keahlian / Minat Posisi</label><input name="umum_keahlian" class="input text-xs"></div>
-            <div><label class="label text-xs">CV PDF (Opsional)</label><input type="file" name="umum_cv" accept="application/pdf" class="input text-xs"></div>
+            <div><label class="label text-xs">CV PDF / Foto (Opsional, terkompres)</label><input type="file" name="umum_cv" accept="application/pdf,image/jpeg,image/png,image/webp" class="input text-xs"></div>
             <div class="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
                 <label class="inline-flex items-center gap-2 text-xs text-slate-700 font-medium">
                     <input type="checkbox" name="langsung_hadir" value="1" checked class="rounded border-slate-300 text-brand-600">

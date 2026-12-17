@@ -215,8 +215,8 @@
                                         <input class="input text-xs" name="umum_keahlian" value="{{ old('umum_keahlian') }}" placeholder="Contoh: Operator Produksi, Administrasi, Teknisi">
                                     </div>
                                     <div class="sm:col-span-2">
-                                        <label class="label text-xs">Unggah CV PDF (Opsional, maks 2MB)</label>
-                                        <input class="input text-xs" type="file" name="umum_cv" accept="application/pdf">
+                                        <label class="label text-xs">Unggah CV PDF / Foto CV (Opsional, maks 5MB &mdash; otomatis dikompres)</label>
+                                        <input class="input text-xs" type="file" name="umum_cv" accept="application/pdf,image/jpeg,image/png,image/webp">
                                     </div>
                                 </div>
                                 @if($errors->any() && old('_jobfair_id') == $e->id)

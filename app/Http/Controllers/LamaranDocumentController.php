@@ -97,15 +97,12 @@ class LamaranDocumentController extends Controller
             Storage::disk('local')->delete($document->file_path);
         }
 
+        $stored = $this->images->storeDocument($file, 'onboarding/'.$document->lamaran_id, 'local', 1400, 82, 450_000);
+        $path = $stored['path'];
         $ext = strtolower($file->getClientOriginalExtension());
-        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-            $stored = $this->images->storeAsWebp($file, 'onboarding/'.$document->lamaran_id, 'local', 1400, 82);
-            $path = $stored['path'];
-            $orig = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME).'.webp';
-        } else {
-            $path = $file->store('onboarding/'.$document->lamaran_id, 'local');
-            $orig = $file->getClientOriginalName();
-        }
+        $orig = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)
+            ? pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME).'.webp'
+            : $file->getClientOriginalName();
 
         $document->update([
             'file_path' => $path,

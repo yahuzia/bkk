@@ -620,7 +620,10 @@ class AdminController extends Controller
     public function systemCleanupStorage()
     {
         $this->authorizeRootAdmin();
-        $referencedLocal = Sertifikat::pluck('file_path')->filter()->all();
+        $referencedLocal = array_merge(
+            Sertifikat::pluck('file_path')->filter()->all(),
+            \App\Models\JobFairParticipant::whereNotNull('umum_cv_path')->pluck('umum_cv_path')->all()
+        );
         $referencedPublic = array_merge(
             Lowongan::whereNotNull('brosur_path')->pluck('brosur_path')->all(),
             Post::whereNotNull('gambar_path')->pluck('gambar_path')->all(),
@@ -629,10 +632,12 @@ class AdminController extends Controller
         );
 
         $deleted = 0;
-        foreach (Storage::disk('local')->allFiles('sertifikat') as $file) {
-            if (! in_array($file, $referencedLocal, true)) {
-                Storage::disk('local')->delete($file);
-                $deleted++;
+        foreach (['sertifikat', 'jobfair-umum-cv'] as $localDir) {
+            foreach (Storage::disk('local')->allFiles($localDir) as $file) {
+                if (! in_array($file, $referencedLocal, true)) {
+                    Storage::disk('local')->delete($file);
+                    $deleted++;
+                }
             }
         }
         foreach (['brosur', 'posts', 'galeri', 'logos'] as $dir) {

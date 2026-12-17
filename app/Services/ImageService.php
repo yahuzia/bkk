@@ -95,6 +95,31 @@ class ImageService
     }
 
     /**
+     * Store a document (image -> compressed WebP, PDF -> compressed PDF via Ghostscript when available).
+     *
+     * @return array{path:string,original_name:string,mime:string,original_size:int,compressed_size:int}
+     */
+    public function storeDocument(
+        UploadedFile $file,
+        string $dir,
+        string $disk = 'local',
+        int $maxWidth = 1400,
+        int $quality = 82,
+        ?int $targetMaxBytes = 400_000,
+    ): array {
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            return $this->storeAsWebp($file, $dir, $disk, $maxWidth, $quality, $targetMaxBytes);
+        }
+
+        if ($ext === 'pdf') {
+            return $this->storePdfCompressed($file, $dir, $disk);
+        }
+
+        return $this->storeOriginal($file, $dir, $disk);
+    }
+
+    /**
      * Store an uploaded PDF, optimizing it via Ghostscript if available on the host.
      *
      * @return array{path:string,original_name:string,mime:string,original_size:int,compressed_size:int}

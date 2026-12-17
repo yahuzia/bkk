@@ -72,8 +72,8 @@
                 </div>
 
                 <div>
-                    <label class="label">Unggah CV PDF (Opsional, maks 2MB)</label>
-                    <input class="input text-xs" type="file" name="umum_cv" accept="application/pdf">
+                    <label class="label">Unggah CV PDF / Foto CV (Opsional, maks 5MB &mdash; otomatis dikompres)</label>
+                    <input class="input text-xs" type="file" name="umum_cv" accept="application/pdf,image/jpeg,image/png,image/webp">
                     @error('umum_cv')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
                 </div>
 

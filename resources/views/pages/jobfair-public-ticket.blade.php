@@ -56,7 +56,7 @@
                 </div>
                 @if($participant->umum_cv_path)
                     <a href="{{ route('jobfair.public.cv', $participant->token) }}" class="btn-secondary py-1.5 px-3 text-xs">
-                        <i class="fas fa-file-pdf text-rose-600"></i><span>Unduh CV PDF Saya</span>
+                        <i class="fas fa-file-alt text-brand-600"></i><span>Unduh CV Saya</span>
                     </a>
                 @endif
             </div>

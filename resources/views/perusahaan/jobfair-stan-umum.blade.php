@@ -19,7 +19,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('perusahaan.jobfair.application.cv.download', $application) }}" class="btn-primary">
-                <i class="fas fa-file-pdf"></i><span>{{ $participant->umum_cv_path ? 'Unduh CV PDF' : 'Unduh Profil PDF' }}</span>
+                <i class="fas fa-download"></i><span>{{ $participant->umum_cv_path ? 'Unduh CV Terlampir' : 'Unduh Profil PDF' }}</span>
             </a>
             <button type="button" onclick="window.print()" class="btn-secondary"><i class="fas fa-print"></i><span>Cetak</span></button>
             <a href="{{ route('perusahaan.jobfair.stan', $application->company->jobFair) }}" class="btn-secondary">Kembali</a>
@@ -57,12 +57,20 @@
         </dl>
 
         @if($participant->umum_cv_path)
+            @php
+                $cvExt = strtolower(pathinfo($participant->umum_cv_path, PATHINFO_EXTENSION));
+                $cvIsImage = in_array($cvExt, ['webp', 'jpg', 'jpeg', 'png'], true);
+            @endphp
             <div class="pt-4 border-t border-slate-200 no-print space-y-3">
                 <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-slate-900">Pratinjau CV PDF Terlampir</h3>
+                    <h3 class="text-sm font-bold text-slate-900">Pratinjau CV Terlampir ({{ strtoupper($cvExt ?: 'PDF') }})</h3>
                     <a href="{{ route('perusahaan.jobfair.application.cv', [$application, 'inline_cv' => 1]) }}" target="_blank" class="text-xs font-semibold text-brand-600 hover:underline">Buka di Tab Baru &rarr;</a>
                 </div>
-                <iframe src="{{ route('perusahaan.jobfair.application.cv', [$application, 'inline_cv' => 1]) }}" class="w-full h-[580px] rounded-xl border border-slate-200 bg-slate-50"></iframe>
+                @if($cvIsImage)
+                    <img src="{{ route('perusahaan.jobfair.application.cv', [$application, 'inline_cv' => 1]) }}" alt="CV {{ $participant->nama_peserta }}" class="w-full max-h-[680px] object-contain rounded-xl border border-slate-200 bg-slate-50 p-2">
+                @else
+                    <iframe src="{{ route('perusahaan.jobfair.application.cv', [$application, 'inline_cv' => 1]) }}" class="w-full h-[580px] rounded-xl border border-slate-200 bg-slate-50"></iframe>
+                @endif
             </div>
         @endif
     </div>
