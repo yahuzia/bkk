@@ -1,0 +1,36 @@
+services:
+  bkk-app:
+    build: .
+    container_name: bkk-app
+    restart: always
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: laravel-db
+      DB_PORT: 3306
+    command: >
+      bash -lc "
+        echo 'Waiting for database...';
+        until php -r \"try { new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_DATABASE'), getenv('DB_USERNAME'), getenv('DB_PASSWORD')); exit(0); } catch (Exception \$e) { exit(1); }\"; do
+          echo 'Database not ready, retrying in 2 seconds...';
+          sleep 2;
+        done;
+        echo 'Database connected!';
+        rm -rf /var/www/public/storage;
+        php artisan storage:link;
+        chown -R www-data:www-data /var/www/storage /var/www/public/uploads;
+        php artisan config:clear;
+        php artisan migrate --force;
+        php artisan serve --host=0.0.0.0 --port=8001
+      "
+    volumes:
+      - ./storage/app/public:/var/www/storage/app/public
+      - ./public/uploads:/var/www/public/uploads
+    networks:
+      - pasundan_default
+
+networks:
+  pasundan_default:
+    external: true

@@ -14,6 +14,11 @@
     <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('head')
+    @php $tabLogo = config('school.bkk_logo_path') ?: config('school.logo_path'); @endphp
+    @if($tabLogo)
+        <link rel="icon" href="{{ route('media.show', $tabLogo) }}">
+        <link rel="shortcut icon" href="{{ route('media.show', $tabLogo) }}">
+    @endif
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
     @php
