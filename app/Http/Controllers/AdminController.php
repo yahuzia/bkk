@@ -63,6 +63,9 @@ class AdminController extends Controller
         }
         if ($request->filled('status')) $q->where('status', $request->status);
         if ($request->filled('tahun_lulus')) $q->where('tahun_lulus', $request->tahun_lulus);
+        if ($request->boolean('perlu_verifikasi')) {
+            $q->where('perlu_verifikasi_bkk', true);
+        }
         if ($request->filled('q')) {
             $term = $request->q;
             $q->where(function($w) use ($term) {
@@ -83,7 +86,44 @@ class AdminController extends Controller
         $alumnis = $q->paginate(20)->withQueryString();
         $jurusans = Jurusan::orderBy('nama')->get();
         $kelas12Count = Alumni::where('is_siswa_kelas_12', true)->count();
-        return view('admin.alumni.index', compact('alumnis','jurusans','kelas12Count'));
+        $unverifiedCount = Alumni::where('perlu_verifikasi_bkk', true)->count();
+        return view('admin.alumni.index', compact('alumnis','jurusans','kelas12Count','unverifiedCount'));
+    }
+
+    public function alumniVerify(Request $request, Alumni $alumni)
+    {
+        $this->authorizeManage();
+        $data = $request->validate([
+            'nis' => ['nullable', 'string', 'max:30', \Illuminate\Validation\Rule::unique('alumnis', 'nis')->ignore($alumni->id)],
+            'nisn' => ['nullable', 'string', 'max:30', \Illuminate\Validation\Rule::unique('alumnis', 'nisn')->ignore($alumni->id)],
+        ]);
+
+        $nis = trim((string) ($data['nis'] ?? '')) ?: $alumni->nis;
+        $nisn = trim((string) ($data['nisn'] ?? '')) ?: $alumni->nisn;
+
+        $alumni->update([
+            'nis' => $nis,
+            'nisn' => $nisn,
+            'perlu_verifikasi_bkk' => false,
+            'verified_at' => now(),
+        ]);
+
+        if ($alumni->user) {
+            $alumni->user->update([
+                'nis' => $nis,
+                'nisn' => $nisn,
+            ]);
+            $alumni->user->notify(new BkkNotification(
+                'Data Alumni Terverifikasi BKK',
+                'Staf BKK telah memverifikasi status kelulusan akun Anda.',
+                route('alumni.dashboard'),
+                'success'
+            ));
+        }
+
+        ActivityLog::record('verifikasi_alumni', "Staf BKK memverifikasi akun alumni: ".($alumni->user?->name ?? $alumni->id), $alumni);
+
+        return back()->with('success', 'Data alumni berhasil diverifikasi oleh BKK.');
     }
 
     public function alumniShow(Alumni $alumni)

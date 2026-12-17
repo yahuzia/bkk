@@ -92,12 +92,31 @@ class JobFairController extends Controller
         return redirect()->route('admin.jobfair.show', $jobfair)->with('success', 'Job fair diperbarui.');
     }
 
+    public function updateStatus(Request $r, JobFair $jobfair)
+    {
+        $this->manage();
+        $data = $r->validate([
+            'status' => ['required', 'in:draft,dibuka,ditutup,selesai'],
+        ]);
+        $jobfair->update(['status' => $data['status']]);
+        ActivityLog::record('jobfair_status', "Status job fair '{$jobfair->nama}' diubah menjadi {$jobfair->status_label}.", $jobfair);
+
+        return back()->with('success', "Status event \"{$jobfair->nama}\" diperbarui menjadi {$jobfair->status_label}.");
+    }
+
     public function destroy(JobFair $jobfair)
     {
         $this->manage();
+        $nama = $jobfair->nama;
+        foreach ($jobfair->participants()->whereNotNull('umum_cv_path')->get() as $p) {
+            if (Storage::disk('local')->exists($p->umum_cv_path)) {
+                Storage::disk('local')->delete($p->umum_cv_path);
+            }
+        }
+        ActivityLog::record('jobfair_hapus', "Job fair dihapus: {$nama}");
         $jobfair->delete();
 
-        return redirect()->route('admin.jobfair.index')->with('success', 'Job fair dihapus.');
+        return redirect()->route('admin.jobfair.index')->with('success', "Event job fair \"{$nama}\" berhasil dihapus.");
     }
 
     public function duplicate(JobFair $jobfair)

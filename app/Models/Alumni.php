@@ -13,7 +13,7 @@ class Alumni extends Model
     protected $fillable = [
         'user_id', 'jurusan_id', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin',
         'alamat', 'provinsi', 'kabupaten_kota', 'kecamatan', 'kelurahan', 'kode_pos',
-        'tahun_lulus', 'is_siswa_kelas_12', 'wali_kelas', 'nis', 'nisn', 'status',
+        'tahun_lulus', 'is_siswa_kelas_12', 'perlu_verifikasi_bkk', 'verified_at', 'wali_kelas', 'nis', 'nisn', 'status',
         'pekerjaan', 'nama_perusahaan', 'posisi', 'penghasilan', 'tanggal_mulai_kerja',
         'nama_pt', 'jurusan_pt', 'tahun_mulai_kuliah', 'keahlian', 'pengalaman',
         'kontak_darurat_nama', 'kontak_darurat_hubungan', 'kontak_darurat_telepon',
@@ -27,6 +27,8 @@ class Alumni extends Model
         'keahlian' => 'array',
         'pengalaman' => 'array',
         'is_siswa_kelas_12' => 'boolean',
+        'perlu_verifikasi_bkk' => 'boolean',
+        'verified_at' => 'datetime',
         'izin_tampil_perusahaan' => 'boolean',
         'izin_penghasilan' => 'boolean',
         'deletion_requested_at' => 'datetime',

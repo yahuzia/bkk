@@ -46,15 +46,26 @@
                             <div class="text-[11px] text-slate-500">Alumni: {{ $e->alumni_participants_count ?? 0 }} &middot; Umum: {{ $e->umum_participants_count ?? 0 }}</div>
                         @endif
                     </td>
-                    <td class="py-3 pr-3"><span class="badge {{ $e->status === 'dibuka' ? 'badge-green' : 'badge-slate' }}">{{ $e->status_label }}</span></td>
+                    <td class="py-3 pr-3"><span class="badge {{ $e->status === 'dibuka' ? 'badge-green' : ($e->status === 'ditutup' ? 'badge-red' : 'badge-slate') }}">{{ $e->status_label }}</span></td>
                     <td class="py-3">
                         <div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
                             <a class="text-brand-600 hover:underline" href="{{ route('admin.jobfair.show', $e) }}">Kelola</a>
                             @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
                                 <a class="text-emerald-700 hover:underline" href="{{ route('admin.jobfair.scan', $e) }}"><i class="fas fa-qrcode mr-1"></i>Scan QR</a>
+                                <form method="POST" action="{{ route('admin.jobfair.status', $e) }}" class="inline">
+                                    @csrf @method('PATCH')
+                                    <input type="hidden" name="status" value="{{ $e->status === 'dibuka' ? 'ditutup' : 'dibuka' }}">
+                                    <button type="submit" class="{{ $e->status === 'dibuka' ? 'text-amber-700' : 'text-emerald-700' }} hover:underline">
+                                        {{ $e->status === 'dibuka' ? 'Nonaktifkan' : 'Aktifkan' }}
+                                    </button>
+                                </form>
                                 <form method="POST" action="{{ route('admin.jobfair.duplicate', $e) }}" class="inline">
                                     @csrf
                                     <button type="submit" class="text-slate-600 hover:underline">Salin Event</button>
+                                </form>
+                                <form method="POST" action="{{ route('admin.jobfair.destroy', $e) }}" class="inline" onsubmit="return confirm('Hapus event {{ $e->nama }} beserta seluruh stan, presensi, dan antreannya?')">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="text-rose-600 hover:underline">Hapus</button>
                                 </form>
                             @endif
                         </div>

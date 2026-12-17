@@ -77,25 +77,48 @@ class AuthController extends Controller
 
     public function registerAlumni(Request $request)
     {
+        $lupaNis = $request->boolean('lupa_nis_nisn');
+
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'nis' => ['required', 'string', 'max:30'],
-            'nisn' => ['required', 'string', 'max:30'],
+            'nis' => [$lupaNis ? 'nullable' : 'required', 'string', 'max:30'],
+            'nisn' => [$lupaNis ? 'nullable' : 'required', 'string', 'max:30'],
+            'tanggal_lahir' => [$lupaNis ? 'required' : 'nullable', 'date', 'before:today'],
             'jurusan_id' => ['required', 'exists:jurusans,id'],
             'tahun_lulus' => ['required', 'integer', 'min:2000', 'max:'.(date('Y') + 1)],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'data_consent' => ['accepted'],
         ], [
             'data_consent.accepted' => 'Anda harus menyetujui penggunaan data sesuai kebijakan privasi.',
+            'tanggal_lahir.required' => 'Tanggal lahir wajib diisi apabila Anda lupa NIS / NISN agar BKK dapat memverifikasi data.',
         ]);
 
+        $nisClean = trim((string) $request->nis) ?: null;
+        $nisnClean = trim((string) $request->nisn) ?: null;
+
         // Cek apakah alumni sudah ada dari hasil impor CSV yang belum diklaim (data_consent = false)
-        $existingAlumni = Alumni::with('user')
-            ->where('nis', $request->nis)
-            ->where('nisn', $request->nisn)
-            ->first();
+        $existingAlumni = null;
+        if ($nisClean && $nisnClean) {
+            $existingAlumni = Alumni::with('user')
+                ->where('nis', $nisClean)
+                ->where('nisn', $nisnClean)
+                ->first();
+        } elseif ($lupaNis) {
+            $candidates = Alumni::with('user')
+                ->where('jurusan_id', $request->jurusan_id)
+                ->where('tahun_lulus', $request->tahun_lulus)
+                ->whereHas('user', fn ($u) => $u->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($request->name))])->where('data_consent', false))
+                ->get();
+
+            $matched = $candidates->filter(function (Alumni $a) use ($request) {
+                return ! $a->tanggal_lahir || $a->tanggal_lahir->toDateString() === $request->tanggal_lahir;
+            });
+            if ($matched->count() === 1) {
+                $existingAlumni = $matched->first();
+            }
+        }
 
         if ($existingAlumni && $existingAlumni->user && ! $existingAlumni->user->data_consent) {
             $user = $existingAlumni->user;
@@ -117,7 +140,10 @@ class AuthController extends Controller
             $existingAlumni->update([
                 'jurusan_id' => $request->jurusan_id,
                 'tahun_lulus' => $request->tahun_lulus,
+                'tanggal_lahir' => $request->tanggal_lahir ?: $existingAlumni->tanggal_lahir,
                 'is_siswa_kelas_12' => $request->boolean('is_siswa_kelas_12'),
+                'perlu_verifikasi_bkk' => false,
+                'verified_at' => now(),
             ]);
             \App\Models\TracerInvitation::syncActiveForAlumni($existingAlumni->fresh());
 
@@ -129,11 +155,14 @@ class AuthController extends Controller
         }
 
         // Validasi unik untuk pendaftaran baru
-        $validated = $request->validate([
-            'email' => ['unique:users,email'],
-            'nis' => ['unique:alumnis,nis', 'unique:users,nis'],
-            'nisn' => ['unique:alumnis,nisn', 'unique:users,nisn'],
-        ], [
+        $uniqueRules = ['email' => ['unique:users,email']];
+        if ($nisClean) {
+            $uniqueRules['nis'] = ['unique:alumnis,nis', 'unique:users,nis'];
+        }
+        if ($nisnClean) {
+            $uniqueRules['nisn'] = ['unique:alumnis,nisn', 'unique:users,nisn'];
+        }
+        $validated = $request->validate($uniqueRules, [
             'nis.unique' => 'NIS sudah terdaftar. Jika data Anda diimpor BKK, pastikan NIS dan NISN cocok.',
             'nisn.unique' => 'NISN sudah terdaftar. Jika data Anda diimpor BKK, pastikan NIS dan NISN cocok.',
         ]);
@@ -142,8 +171,8 @@ class AuthController extends Controller
             'name' => $request->name,
             'email' => $validated['email'],
             'phone' => $request->phone,
-            'nis' => $validated['nis'],
-            'nisn' => $validated['nisn'],
+            'nis' => $nisClean,
+            'nisn' => $nisnClean,
             'password' => Hash::make($request->password),
             'is_active' => true,
             'data_consent' => true,
@@ -155,22 +184,40 @@ class AuthController extends Controller
             $user->roles()->attach($role->id);
         }
 
+        $needsVerify = $lupaNis || ! $nisClean || ! $nisnClean;
         $createdAlumni = Alumni::create([
             'user_id' => $user->id,
             'jurusan_id' => $request->jurusan_id,
             'tahun_lulus' => $request->tahun_lulus,
+            'tanggal_lahir' => $request->tanggal_lahir ?: null,
             'is_siswa_kelas_12' => $request->boolean('is_siswa_kelas_12'),
-            'nis' => $validated['nis'],
-            'nisn' => $validated['nisn'],
+            'perlu_verifikasi_bkk' => $needsVerify,
+            'verified_at' => $needsVerify ? null : now(),
+            'nis' => $nisClean,
+            'nisn' => $nisnClean,
             'status' => 'belum_bekerja',
         ]);
         \App\Models\TracerInvitation::syncActiveForAlumni($createdAlumni);
 
+        if ($needsVerify) {
+            User::whereHas('roles', fn ($q) => $q->whereIn('name', ['admin', 'staff_bkk']))
+                ->each(fn (User $staff) => $staff->notify(new BkkNotification(
+                    'Verifikasi Alumni Tanpa NIS/NISN',
+                    "{$user->name} (angkatan {$request->tahun_lulus}) mendaftar menggunakan opsi lupa NIS/NISN.",
+                    route('admin.alumni.show', $createdAlumni),
+                    'warning'
+                )));
+        }
+
         Auth::login($user);
         $request->session()->regenerate();
-        ActivityLog::record('register_alumni', 'Alumni baru mendaftar: '.$user->name, $user);
+        ActivityLog::record('register_alumni', 'Alumni baru mendaftar: '.$user->name.($needsVerify ? ' (tanpa NIS/NISN)' : ''), $user);
 
-        return redirect()->route('alumni.dashboard')->with('success', 'Pendaftaran berhasil. Selamat datang di BKK Sekolah.');
+        $msg = $needsVerify
+            ? 'Pendaftaran berhasil dan akun langsung aktif digunakan sambil menunggu verifikasi data oleh staf BKK.'
+            : 'Pendaftaran berhasil. Selamat datang di BKK Sekolah.';
+
+        return redirect()->route('alumni.dashboard')->with('success', $msg);
     }
 
     public function showPerusahaanRegisterForm()

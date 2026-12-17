@@ -7,10 +7,37 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">{{ $alumni->user->name ?? 'Detail Alumni' }}</h1>
-            <p class="text-sm text-slate-500">{{ $alumni->jurusan->nama ?? '-' }} &middot; Angkatan {{ $alumni->tahun_lulus }} @if($alumni->is_siswa_kelas_12)<span class="badge badge-amber ml-1">Siswa Kelas 12</span>@endif</p>
+            <p class="text-sm text-slate-500">
+                {{ $alumni->jurusan->nama ?? '-' }} &middot; Angkatan {{ $alumni->tahun_lulus }}
+                @if($alumni->is_siswa_kelas_12)<span class="badge badge-amber ml-1">Siswa Kelas 12</span>@endif
+                @if($alumni->perlu_verifikasi_bkk)<span class="badge badge-amber ml-1">Perlu Verifikasi BKK</span>@elseif($alumni->verified_at)<span class="badge badge-green ml-1">Terverifikasi BKK</span>@endif
+            </p>
         </div>
         <a href="{{ route('admin.alumni.index') }}" class="btn-secondary">Kembali</a>
     </div>
+
+    @if(($alumni->perlu_verifikasi_bkk || !$alumni->nis || !$alumni->nisn) && auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+        <div class="card border-amber-300 bg-amber-50/60">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <h2 class="text-sm font-bold text-amber-950"><i class="fas fa-user-check text-amber-600 mr-1.5"></i>Verifikasi Alumni Angkatan Lama (Lupa NIS/NISN)</h2>
+                    <p class="text-xs text-amber-900 mt-0.5">Periksa data kelulusan dari buku induk/angkatan lalu isi NIS/NISN bila ditemukan (opsional) dan klik Verifikasi Alumni.</p>
+                </div>
+                <form method="POST" action="{{ route('admin.alumni.verify', $alumni) }}" class="flex flex-wrap items-end gap-2">
+                    @csrf
+                    <div>
+                        <label class="label text-[11px]">NIS (Opsional)</label>
+                        <input name="nis" value="{{ old('nis', $alumni->nis) }}" class="input py-1.5 text-xs w-32" placeholder="NIS">
+                    </div>
+                    <div>
+                        <label class="label text-[11px]">NISN (Opsional)</label>
+                        <input name="nisn" value="{{ old('nisn', $alumni->nisn) }}" class="input py-1.5 text-xs w-36" placeholder="NISN">
+                    </div>
+                    <button type="submit" class="btn-primary py-1.5 px-4 text-xs"><i class="fas fa-check-circle"></i><span>Verifikasi Alumni</span></button>
+                </form>
+            </div>
+        </div>
+    @endif
 
     @if($alumni->deletion_requested_at)
         <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-900">
@@ -30,7 +57,8 @@
             <dl class="text-sm divide-y divide-slate-100">
                 <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">Email</dt><dd class="text-slate-900">{{ $alumni->user->email ?? '-' }}</dd></div>
                 <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">HP / WA</dt><dd class="text-slate-900">{{ $alumni->user->phone ?? '-' }}</dd></div>
-                <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">NIS / NISN</dt><dd class="text-slate-900">{{ $alumni->nis }} / {{ $alumni->nisn }}</dd></div>
+                <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">NIS / NISN</dt><dd class="text-slate-900">{{ $alumni->nis ?: '-' }} / {{ $alumni->nisn ?: '-' }}</dd></div>
+                <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">Tanggal Lahir</dt><dd class="text-slate-900">{{ optional($alumni->tanggal_lahir)->format('d/m/Y') ?? '-' }}</dd></div>
                 <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">Wali Kelas</dt><dd class="text-slate-900">{{ $alumni->wali_kelas ?? '-' }}</dd></div>
                 <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">Status</dt><dd><span class="badge badge-blue">{{ $alumni->status_label }}</span></dd></div>
                 <div class="py-1.5 flex justify-between gap-3"><dt class="text-slate-500">Alamat</dt><dd class="text-slate-900 text-right">{{ $alumni->alamat ?? '-' }}</dd></div>

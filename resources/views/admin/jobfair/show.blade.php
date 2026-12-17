@@ -19,6 +19,20 @@
                 <a href="{{ route('admin.jobfair.print-gate', $event) }}" target="_blank" class="btn-secondary border-emerald-300 text-emerald-800 hover:bg-emerald-50"><i class="fas fa-print text-emerald-600"></i><span>Cetak A4 QR Gerbang Umum</span></a>
             @endif
             <a href="{{ route('admin.jobfair.edit', $event) }}" class="btn-secondary">Edit &amp; Panitia</a>
+            <form method="POST" action="{{ route('admin.jobfair.status', $event) }}" class="inline">
+                @csrf @method('PATCH')
+                <input type="hidden" name="status" value="{{ $event->status === 'dibuka' ? 'ditutup' : 'dibuka' }}">
+                <button type="submit" class="btn-secondary {{ $event->status === 'dibuka' ? 'border-amber-300 text-amber-800 hover:bg-amber-50' : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50' }}">
+                    <i class="fas {{ $event->status === 'dibuka' ? 'fa-pause-circle' : 'fa-play-circle' }}"></i>
+                    <span>{{ $event->status === 'dibuka' ? 'Nonaktifkan / Tutup' : 'Aktifkan Event' }}</span>
+                </button>
+            </form>
+            <form method="POST" action="{{ route('admin.jobfair.destroy', $event) }}" class="inline" onsubmit="return confirm('Hapus permanen event {{ $event->nama }} beserta data peserta, stan, dan antreannya?')">
+                @csrf @method('DELETE')
+                <button type="submit" class="btn-secondary border-rose-300 text-rose-700 hover:bg-rose-50">
+                    <i class="fas fa-trash"></i><span>Hapus Event</span>
+                </button>
+            </form>
         @endif
         <a href="{{ route('admin.jobfair.index') }}" class="btn-secondary">Kembali</a>
     </div>

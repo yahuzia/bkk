@@ -89,6 +89,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/alumni-import/commit', [AdminController::class, 'alumniImportCommit'])->name('admin.alumni.import.commit');
     Route::post('/admin/alumni-promote-kelas12', [AdminController::class, 'alumniPromoteKelas12'])->name('admin.alumni.promote');
     Route::get('/admin/alumni/{alumni}', [AdminController::class, 'alumniShow'])->name('admin.alumni.show');
+    Route::post('/admin/alumni/{alumni}/verify', [AdminController::class, 'alumniVerify'])->name('admin.alumni.verify');
     Route::post('/admin/alumni/{alumni}/contact-log', [AdminController::class, 'alumniAddContactLog'])->name('admin.alumni.contact-log');
     Route::post('/admin/alumni/{alumni}/contact-token', [AdminController::class, 'alumniGenerateContactToken'])->name('admin.alumni.contact-token');
     Route::post('/admin/alumni/{alumni}/clear-deletion', [AdminController::class, 'alumniClearDeletionRequest'])->name('admin.alumni.clear-deletion');
@@ -138,6 +139,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/jobfair/{jobfair}', [JobFairController::class, 'show'])->name('admin.jobfair.show');
     Route::get('/admin/jobfair/{jobfair}/edit', [JobFairController::class, 'edit'])->name('admin.jobfair.edit');
     Route::put('/admin/jobfair/{jobfair}', [JobFairController::class, 'update'])->name('admin.jobfair.update');
+    Route::patch('/admin/jobfair/{jobfair}/status', [JobFairController::class, 'updateStatus'])->name('admin.jobfair.status');
     Route::delete('/admin/jobfair/{jobfair}', [JobFairController::class, 'destroy'])->name('admin.jobfair.destroy');
     Route::post('/admin/jobfair/{jobfair}/duplicate', [JobFairController::class, 'duplicate'])->name('admin.jobfair.duplicate');
     Route::patch('/admin/jobfair/company/{company}', [JobFairController::class, 'updateCompanyBooth'])->name('admin.jobfair.company.update');

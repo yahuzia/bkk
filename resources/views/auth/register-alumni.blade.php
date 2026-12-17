@@ -62,36 +62,57 @@
                             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                         @enderror
                     </div>
+                    <div class="mb-4">
+                        <label for="tanggal_lahir" class="block text-sm font-medium text-gray-700 mb-1">Tanggal Lahir <span id="tglLahirReq" class="text-xs text-slate-400">(wajib bila lupa NIS/NISN)</span></label>
+                        <input
+                            type="date"
+                            id="tanggal_lahir"
+                            name="tanggal_lahir"
+                            value="{{ old('tanggal_lahir') }}"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        >
+                        @error('tanggal_lahir')
+                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
 
                 <!-- Data Sekolah -->
                 <div>
                     <h3 class="text-lg font-semibold text-gray-900 mb-4">Data Sekolah</h3>
+
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 mb-4 cursor-pointer text-xs text-amber-950">
+                        <input type="checkbox" id="lupa_nis_nisn" name="lupa_nis_nisn" value="1" class="mt-0.5 rounded border-amber-400 text-amber-600" {{ old('lupa_nis_nisn') ? 'checked' : '' }} onchange="toggleLupaNis()">
+                        <span>
+                            <strong class="block">Saya lupa NIS / NISN (Alumni Angkatan Lama)</strong>
+                            <span class="text-amber-800">Akun tetap aktif langsung tanpa NIS/NISN dan akan diverifikasi datanya oleh staf BKK.</span>
+                        </span>
+                    </label>
                     
-                    <div class="mb-4">
-                        <label for="nis" class="block text-sm font-medium text-gray-700 mb-1">NIS *</label>
+                    <div id="nisGroup" class="mb-4">
+                        <label for="nis" class="block text-sm font-medium text-gray-700 mb-1">NIS <span id="nisReqMark">*</span></label>
                         <input
                             type="text"
                             id="nis"
                             name="nis"
                             value="{{ old('nis') }}"
                             class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            required
+                            {{ old('lupa_nis_nisn') ? '' : 'required' }}
                         >
                         @error('nis')
                             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                         @enderror
                     </div>
 
-                    <div class="mb-4">
-                        <label for="nisn" class="block text-sm font-medium text-gray-700 mb-1">NISN *</label>
+                    <div id="nisnGroup" class="mb-4">
+                        <label for="nisn" class="block text-sm font-medium text-gray-700 mb-1">NISN <span id="nisnReqMark">*</span></label>
                         <input
                             type="text"
                             id="nisn"
                             name="nisn"
                             value="{{ old('nisn') }}"
                             class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            required
+                            {{ old('lupa_nis_nisn') ? '' : 'required' }}
                         >
                         @error('nisn')
                             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
@@ -213,4 +234,34 @@
         </form>
     </div>
 </div>
+<script>
+function toggleLupaNis() {
+    const checked = document.getElementById('lupa_nis_nisn')?.checked;
+    const nis = document.getElementById('nis');
+    const nisn = document.getElementById('nisn');
+    const tgl = document.getElementById('tanggal_lahir');
+    const nisMark = document.getElementById('nisReqMark');
+    const nisnMark = document.getElementById('nisnReqMark');
+    const tglReq = document.getElementById('tglLahirReq');
+
+    if (nis) {
+        nis.required = !checked;
+        nis.placeholder = checked ? 'Opsional (boleh dikosongkan)' : '';
+    }
+    if (nisn) {
+        nisn.required = !checked;
+        nisn.placeholder = checked ? 'Opsional (boleh dikosongkan)' : '';
+    }
+    if (tgl) {
+        tgl.required = !!checked;
+    }
+    if (nisMark) nisMark.textContent = checked ? '(opsional)' : '*';
+    if (nisnMark) nisnMark.textContent = checked ? '(opsional)' : '*';
+    if (tglReq) {
+        tglReq.textContent = checked ? '*' : '(wajib bila lupa NIS/NISN)';
+        tglReq.className = checked ? 'text-rose-600 font-bold' : 'text-xs text-slate-400';
+    }
+}
+document.addEventListener('DOMContentLoaded', toggleLupaNis);
+</script>
 @endsection

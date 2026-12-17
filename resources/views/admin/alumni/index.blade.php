@@ -33,8 +33,8 @@
             @endforeach
         </select>
         <label class="inline-flex items-center gap-2 text-xs text-slate-700 px-2">
-            <input type="checkbox" name="filter_duplikat" value="1" {{ request('filter_duplikat') ? 'checked' : '' }} class="rounded border-slate-300">
-            <span>Deteksi duplikat</span>
+            <input type="checkbox" name="perlu_verifikasi" value="1" {{ request('perlu_verifikasi') ? 'checked' : '' }} class="rounded border-slate-300">
+            <span>Perlu verifikasi BKK @if(($unverifiedCount ?? 0) > 0)({{ $unverifiedCount }})@endif</span>
         </label>
         <button class="btn-primary" type="submit">Filter</button>
     </form>
@@ -63,10 +63,15 @@
             @forelse($alumnis as $a)
                 <tr class="border-b">
                     <td class="py-2 pr-3">
-                        <div class="font-medium text-gray-900">{{ $a->user->name ?? '-' }}</div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="font-medium text-gray-900">{{ $a->user->name ?? '-' }}</span>
+                            @if($a->perlu_verifikasi_bkk)
+                                <span class="badge badge-amber text-[10px]">Perlu Verifikasi</span>
+                            @endif
+                        </div>
                         <div class="text-gray-500 text-xs">{{ $a->user->email ?? '' }}</div>
                     </td>
-                    <td class="py-2 pr-3 text-gray-700">{{ $a->nis }} / {{ $a->nisn }}</td>
+                    <td class="py-2 pr-3 text-gray-700">{{ $a->nis ?: '-' }} / {{ $a->nisn ?: '-' }}</td>
                     <td class="py-2 pr-3 text-gray-700">{{ $a->jurusan->nama ?? '-' }}</td>
                     <td class="py-2 pr-3 text-gray-700">{{ $a->tahun_lulus }}</td>
                     <td class="py-2 pr-3"><span class="px-2 py-1 rounded bg-gray-100 text-gray-700 text-xs">{{ $a->status_label }}</span></td>

@@ -14,6 +14,16 @@
     </div>
 </div>
 
+@if($alumni?->perlu_verifikasi_bkk)
+    <div class="mb-6 bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3 text-xs text-blue-900">
+        <i class="fas fa-info-circle text-blue-600 text-base mt-0.5 shrink-0"></i>
+        <div>
+            <div class="font-bold text-sm">Akun Aktif &mdash; Menunggu Verifikasi Data Alumni BKK</div>
+            <p class="mt-0.5">Karena Anda mendaftar dengan opsi lupa NIS/NISN, staf BKK akan memverifikasi data kelulusan Anda. Sambil menunggu, Anda tetap dapat langsung melamar lowongan, membuat CV, dan mengisi Tracer Study.</p>
+        </div>
+    </div>
+@endif
+
 @if(($pendingOnboardingCount ?? 0) > 0)
     <div class="mb-6 bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-start gap-3">
