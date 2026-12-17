@@ -8,6 +8,7 @@ use App\Models\Jurusan;
 use App\Models\TracerInvitation;
 use App\Models\TracerPeriod;
 use App\Models\TracerQuestion;
+use App\Notifications\BkkNotification;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -194,7 +195,7 @@ class TracerAdminController extends Controller
     public function generateInvitations(Request $r, TracerPeriod $period)
     {
         $this->authorizeManage();
-        $q = Alumni::query();
+        $q = Alumni::with('user');
         if ($period->tahun_lulus_target) {
             $q->where('tahun_lulus', $period->tahun_lulus_target);
         }
@@ -203,16 +204,24 @@ class TracerAdminController extends Controller
             foreach ($alumnis as $a) {
                 $inv = TracerInvitation::firstOrCreate(
                     ['tracer_period_id' => $period->id, 'alumni_id' => $a->id],
-                    ['token' => TracerInvitation::generateToken()]
+                    ['token' => TracerInvitation::generateToken(), 'sent_at' => now()]
                 );
                 if ($inv->wasRecentlyCreated) {
                     $count++;
+                    if ($a->user) {
+                        $a->user->notify(new BkkNotification(
+                            'Undangan Tracer Study Aktif',
+                            "BKK mengundang Anda mengisi Tracer Study '{$period->nama}'. Buka halaman untuk mengisi langsung.",
+                            route('tracer.show', $inv->token),
+                            'info'
+                        ));
+                    }
                 }
             }
         });
         ActivityLog::record('tracer_invite', "Generate undangan tracer '{$period->nama}': $count baru.", $period);
 
-        return back()->with('success', "Undangan dibuat: $count alumni (duplikat diabaikan).");
+        return back()->with('success', "Undangan dibuat & dinotifikasikan ke portal alumni: $count baru (duplikat diabaikan).");
     }
 
     public function sendReminder(TracerPeriod $period)

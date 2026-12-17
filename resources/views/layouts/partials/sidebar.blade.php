@@ -125,6 +125,20 @@
             <a href="{{ route('alumni.lamaran') }}" class="{{ $linkClass(request()->routeIs('alumni.lamaran')) }}">
                 <i class="fas fa-paper-plane w-4 text-center"></i><span>Lamaran Saya</span>
             </a>
+            @php
+                $pendingTracerCount = $user->alumni
+                    ? \App\Models\TracerInvitation::where('alumni_id', $user->alumni->id)
+                        ->whereNull('filled_at')
+                        ->whereHas('period', fn ($q) => $q->where('is_active', true))
+                        ->count()
+                    : 0;
+            @endphp
+            <a href="{{ route('alumni.tracer.index') }}" class="{{ $linkClass(request()->routeIs('alumni.tracer.*') || request()->routeIs('tracer.*')) }} justify-between">
+                <span class="flex items-center gap-2.5"><i class="fas fa-poll w-4 text-center"></i><span>Tracer Study</span></span>
+                @if($pendingTracerCount > 0)
+                    <span class="badge badge-amber text-[10px] py-0 px-1.5">{{ $pendingTracerCount }}</span>
+                @endif
+            </a>
             <a href="{{ route('jobfair.publik') }}" class="{{ $linkClass(request()->routeIs('jobfair.*') || request()->routeIs('alumni.jobfair.*')) }}">
                 <i class="fas fa-ticket-alt w-4 text-center"></i><span>Job Fair</span>
             </a>

@@ -210,6 +210,7 @@ Route::middleware('auth')->group(function () {
 
     // Alumni
     Route::get('/alumni/dashboard', [HomeController::class, 'alumniDashboard'])->name('alumni.dashboard');
+    Route::get('/alumni/tracer-study', [AlumniController::class, 'tracerIndex'])->name('alumni.tracer.index');
     Route::get('/alumni/profil', [AlumniController::class, 'editProfil'])->name('alumni.profil.edit');
     Route::put('/alumni/profil', [AlumniController::class, 'updateProfil'])->name('alumni.profil.update');
     Route::post('/alumni/profil/hapus-data', [AlumniController::class, 'requestDeletion'])->name('alumni.profil.request-deletion');

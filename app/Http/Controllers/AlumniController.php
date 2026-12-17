@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Alumni;
 use App\Models\Jurusan;
+use App\Models\TracerInvitation;
 use App\Models\User;
 use App\Notifications\BkkNotification;
 use Illuminate\Http\Request;
@@ -12,6 +13,29 @@ use Illuminate\Support\Facades\Auth;
 
 class AlumniController extends Controller
 {
+    public function tracerIndex()
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 403);
+
+        TracerInvitation::syncActiveForAlumni($alumni);
+
+        $invitations = $alumni->tracerInvitations()
+            ->with(['period', 'responses'])
+            ->latest('id')
+            ->get();
+
+        $pendingInvitations = $invitations
+            ->filter(fn (TracerInvitation $inv) => is_null($inv->filled_at) && $inv->period?->is_active)
+            ->values();
+
+        $historyInvitations = $invitations
+            ->filter(fn (TracerInvitation $inv) => ! is_null($inv->filled_at) || ! $inv->period?->is_active)
+            ->values();
+
+        return view('alumni.tracer', compact('alumni', 'pendingInvitations', 'historyInvitations'));
+    }
+
     public function editProfil()
     {
         $user = Auth::user();

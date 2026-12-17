@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\EmailLog;
 use App\Models\TracerInvitation;
 use App\Models\TracerPeriod;
+use App\Notifications\BkkNotification;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -40,6 +41,17 @@ class KirimPengingatTracer extends Command
                 $url = $inv->url;
                 $subject = 'Pengingat Tracer Study - '.$period->nama;
                 try {
+                    if ($inv->alumni?->user) {
+                        $inv->alumni->user->notify(new BkkNotification(
+                            'Pengingat Tracer Study',
+                            "Anda belum mengisi kuesioner Tracer Study '{$period->nama}'. Silakan lengkapi kurang dari 3 menit.",
+                            route('tracer.show', $inv->token),
+                            'warning'
+                        ));
+                    }
+                    if (! $inv->sent_at) {
+                        $inv->update(['sent_at' => now()]);
+                    }
                     if ($email && $usesRealSmtp) {
                         Mail::raw("Yth. {$name},\n\nMohon mengisi Tracer Study '{$period->nama}' melalui tautan berikut:\n{$url}\n\nTerima kasih.\nBKK ".config('school.name'), function ($m) use ($email, $name, $subject) {
                             $m->to($email, $name)->subject($subject);

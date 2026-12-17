@@ -119,6 +119,7 @@ class AuthController extends Controller
                 'tahun_lulus' => $request->tahun_lulus,
                 'is_siswa_kelas_12' => $request->boolean('is_siswa_kelas_12'),
             ]);
+            \App\Models\TracerInvitation::syncActiveForAlumni($existingAlumni->fresh());
 
             Auth::login($user);
             $request->session()->regenerate();
@@ -154,7 +155,7 @@ class AuthController extends Controller
             $user->roles()->attach($role->id);
         }
 
-        Alumni::create([
+        $createdAlumni = Alumni::create([
             'user_id' => $user->id,
             'jurusan_id' => $request->jurusan_id,
             'tahun_lulus' => $request->tahun_lulus,
@@ -163,6 +164,7 @@ class AuthController extends Controller
             'nisn' => $validated['nisn'],
             'status' => 'belum_bekerja',
         ]);
+        \App\Models\TracerInvitation::syncActiveForAlumni($createdAlumni);
 
         Auth::login($user);
         $request->session()->regenerate();

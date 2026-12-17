@@ -280,6 +280,10 @@ class HomeController extends Controller
                 ->count()
             : 0;
 
+        if ($alumni) {
+            \App\Models\TracerInvitation::syncActiveForAlumni($alumni);
+        }
+
         $pendingTracer = $alumni
             ? $alumni->tracerInvitations()
                 ->with('period')

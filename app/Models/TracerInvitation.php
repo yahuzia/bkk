@@ -16,8 +16,37 @@ class TracerInvitation extends Model
 
     public static function generateToken(): string
     {
-        do { $token = Str::random(48); } while (static::where('token',$token)->exists());
+        do {
+            $token = Str::random(48);
+        } while (static::where('token', $token)->exists());
+
         return $token;
+    }
+
+    /**
+     * Ensure an alumni has invitations for all active TracerPeriods matching their graduation year.
+     */
+    public static function syncActiveForAlumni(?Alumni $alumni): void
+    {
+        if (! $alumni) {
+            return;
+        }
+
+        $activePeriods = TracerPeriod::where('is_active', true)
+            ->where(function ($q) use ($alumni) {
+                $q->whereNull('tahun_lulus_target');
+                if ($alumni->tahun_lulus) {
+                    $q->orWhere('tahun_lulus_target', $alumni->tahun_lulus);
+                }
+            })
+            ->get();
+
+        foreach ($activePeriods as $period) {
+            static::firstOrCreate(
+                ['tracer_period_id' => $period->id, 'alumni_id' => $alumni->id],
+                ['token' => static::generateToken(), 'sent_at' => now()]
+            );
+        }
     }
 
     public function getUrlAttribute(): string
