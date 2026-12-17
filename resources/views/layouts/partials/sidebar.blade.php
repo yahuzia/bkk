@@ -67,9 +67,11 @@
             <a href="{{ route('admin.perusahaan.index') }}" class="{{ $linkClass(request()->routeIs('admin.perusahaan.*')) }}">
                 <i class="fas fa-building w-4 text-center"></i><span>Perusahaan &amp; MoU</span>
             </a>
-            <a href="{{ route('admin.mou.template') }}" class="{{ $linkClass(request()->routeIs('admin.mou.*')) }}">
-                <i class="fas fa-file-signature w-4 text-center"></i><span>Template MoU</span>
-            </a>
+            @if($isRootAdmin || $isStaffBkk)
+                <a href="{{ route('admin.mou.template') }}" class="{{ $linkClass(request()->routeIs('admin.mou.*')) }}">
+                    <i class="fas fa-file-signature w-4 text-center"></i><span>Template MoU</span>
+                </a>
+            @endif
             <a href="{{ route('admin.lowongan.index') }}" class="{{ $linkClass(request()->routeIs('admin.lowongan.*')) }}">
                 <i class="fas fa-briefcase w-4 text-center"></i><span>Lowongan &amp; Pelamar</span>
             </a>
@@ -184,7 +186,7 @@
             <a href="{{ route('perusahaan.evaluasi.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.evaluasi.*')) }}">
                 <i class="fas fa-star-half-alt w-4 text-center"></i><span>Evaluasi Lulusan</span>
             </a>
-            <a href="{{ route('perusahaan.jobfair.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.jobfair.*') || request()->routeIs('jobfair.*')) }}">
+            <a href="{{ route('perusahaan.jobfair.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.jobfair.*')) }}">
                 <i class="fas fa-calendar-check w-4 text-center"></i><span>Job Fair &amp; Antrean</span>
             </a>
             @if($user->perusahaan)

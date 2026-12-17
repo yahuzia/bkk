@@ -195,6 +195,7 @@ class HomeController extends Controller
             'pesan_baru' => ContactMessage::where('status', 'baru')->count(),
             'laporan_lowongan_baru' => LowonganReport::where('status', 'baru')->count(),
             'hapus_data_pending' => Alumni::whereNotNull('deletion_requested_at')->count(),
+            'alumni_perlu_verifikasi' => (clone $alumniQuery)->where('perlu_verifikasi_bkk', true)->count(),
             'jobfair_company_pending' => JobFairCompany::where('status', '!=', 'batal')
                 ->where(function ($q) {
                     $q->whereNull('booth_kode')->orWhere('booth_kode', '')
@@ -227,14 +228,13 @@ class HomeController extends Controller
 
         $adminSummary = [];
         if ($roleView === 'admin') {
-            $sqlitePath = database_path('database.sqlite');
             $adminSummary = [
                 'total_users' => User::count(),
                 'active_users' => User::where('is_active', true)->count(),
                 'jurusans_active' => Jurusan::where('is_active', true)->count(),
                 'jurusans_total' => Jurusan::count(),
                 'logs_today' => ActivityLog::whereDate('created_at', today())->count(),
-                'db_size_kb' => file_exists($sqlitePath) ? round(filesize($sqlitePath) / 1024, 1) : 0,
+                'db_size_kb' => round(\App\Support\DatabaseInfo::sizeBytes() / 1024, 1),
                 'role_breakdown' => Role::withCount('users')->orderBy('id')->get(),
             ];
         }

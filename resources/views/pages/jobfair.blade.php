@@ -122,7 +122,7 @@
                             </div>
                             <div class="flex flex-wrap gap-2 pt-1">
                                 <a href="{{ route('perusahaan.jobfair.stan', $e) }}" class="btn-primary text-xs py-1.5 px-3">
-                                    <i class="fas fa-qrcode"></i><span>Kelola Antrean &amp; Scan QR Stan</span>
+                                    <i class="fas fa-list-ol"></i><span>Kelola Stan &amp; Antrean Walk-In</span>
                                 </a>
                             </div>
                             @if(!$compReg->butuh_ruang_interview && $e->status === 'dibuka')

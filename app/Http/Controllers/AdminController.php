@@ -570,8 +570,7 @@ class AdminController extends Controller
             $publicFiles++;
         }
 
-        $sqlitePath = database_path('database.sqlite');
-        $dbSize = file_exists($sqlitePath) ? filesize($sqlitePath) : 0;
+        $dbSize = \App\Support\DatabaseInfo::sizeBytes();
 
         return view('admin.sistem', compact('privateBytes', 'privateFiles', 'publicBytes', 'publicFiles', 'dbSize'));
     }
@@ -594,12 +593,25 @@ class AdminController extends Controller
         $dump = [
             'exported_at' => now()->toIso8601String(),
             'jurusans' => Jurusan::all()->toArray(),
-            'alumnis' => Alumni::with('user')->get()->toArray(),
+            'users' => \App\Models\User::all()->toArray(),
+            'alumnis' => Alumni::all()->toArray(),
+            'sertifikats' => Sertifikat::all()->toArray(),
             'perusahaans' => Perusahaan::all()->toArray(),
             'lowongans' => Lowongan::all()->toArray(),
+            'lamarans' => \App\Models\Lamaran::all()->toArray(),
+            'penempatans' => \App\Models\Penempatan::all()->toArray(),
+            'pkls' => \App\Models\Pkl::all()->toArray(),
+            'tracer_periods' => \App\Models\TracerPeriod::all()->toArray(),
+            'tracer_invitations' => \App\Models\TracerInvitation::all()->toArray(),
+            'tracer_responses' => \App\Models\TracerResponse::all()->toArray(),
+            'job_fairs' => \App\Models\JobFair::all()->toArray(),
+            'job_fair_companies' => \App\Models\JobFairCompany::all()->toArray(),
+            'job_fair_participants' => \App\Models\JobFairParticipant::all()->toArray(),
+            'job_fair_applications' => \App\Models\JobFairApplication::all()->toArray(),
             'posts' => Post::all()->toArray(),
+            'site_settings' => SiteSetting::all()->toArray(),
         ];
-        ActivityLog::record('backup_json', 'Admin mengunduh backup JSON.');
+        ActivityLog::record('backup_json', 'Admin mengunduh backup JSON lengkap.');
         return response()->streamDownload(function () use ($dump) {
             echo json_encode($dump, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         }, 'backup-bkk-'.now()->format('Ymd-His').'.json', ['Content-Type' => 'application/json']);

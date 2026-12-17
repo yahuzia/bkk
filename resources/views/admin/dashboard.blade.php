@@ -183,11 +183,14 @@
         </div>
     </div>
 
-    @if(($stats['perusahaan_pending'] ?? 0) > 0 || ($stats['jobfair_company_pending'] ?? 0) > 0 || ($stats['pesan_baru'] ?? 0) > 0 || ($stats['laporan_lowongan_baru'] ?? 0) > 0 || ($stats['hapus_data_pending'] ?? 0) > 0)
+    @if(($stats['perusahaan_pending'] ?? 0) > 0 || ($stats['alumni_perlu_verifikasi'] ?? 0) > 0 || ($stats['jobfair_company_pending'] ?? 0) > 0 || ($stats['pesan_baru'] ?? 0) > 0 || ($stats['laporan_lowongan_baru'] ?? 0) > 0 || ($stats['hapus_data_pending'] ?? 0) > 0)
         <div class="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center gap-4 text-xs text-amber-900">
             <span class="font-bold"><i class="fas fa-tasks mr-1.5 text-amber-600"></i>Antrean Tugas Staf:</span>
             @if(($stats['perusahaan_pending'] ?? 0) > 0)
                 <a href="{{ route('admin.perusahaan.index') }}" class="underline font-semibold">{{ $stats['perusahaan_pending'] }} perusahaan menunggu verifikasi</a>
+            @endif
+            @if(($stats['alumni_perlu_verifikasi'] ?? 0) > 0)
+                <a href="{{ route('admin.alumni.index', ['perlu_verifikasi' => 1]) }}" class="underline font-semibold">{{ $stats['alumni_perlu_verifikasi'] }} alumni lama (tanpa NIS/NISN) menunggu verifikasi</a>
             @endif
             @if(($stats['jobfair_company_pending'] ?? 0) > 0)
                 <a href="{{ route('admin.jobfair.index') }}" class="underline font-semibold">{{ $stats['jobfair_company_pending'] }} peserta perusahaan job fair belum diberi tenant/ruangan</a>

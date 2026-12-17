@@ -6,22 +6,45 @@
 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
         <h1 class="text-2xl font-bold text-slate-900">Job Fair &amp; Antrean Stan Perusahaan</h1>
-        <p class="text-sm text-slate-600">Kelola keikutsertaan stan {{ $perusahaan->nama_perusahaan }}, lihat pre-apply CV alumni, dan scan QR antrean wawancara di stan.</p>
+        <p class="text-sm text-slate-600">Kelola keikutsertaan stan {{ $perusahaan->nama_perusahaan }}, lihat pelamar stan, tampilkan QR stan, dan panggil antrean Walk-In Interview.</p>
     </div>
-    <a href="{{ route('jobfair.publik') }}" class="btn-secondary"><i class="fas fa-external-link-alt"></i><span>Daftar Event Terbuka</span></a>
+    <a href="{{ route('jobfair.publik') }}" class="btn-secondary"><i class="fas fa-calendar-alt"></i><span>Agenda Publik</span></a>
 </div>
 
 @if($openEvents->isNotEmpty() && $perusahaan->status_verifikasi === 'disetujui')
 <div class="card mb-6 border-brand-200 bg-brand-50/40">
-    <h2 class="text-sm font-bold text-slate-900 mb-2">Event Job Fair Sedang Dibuka ({{ $openEvents->count() }})</h2>
+    <h2 class="text-sm font-bold text-slate-900 mb-3">Event Job Fair Sedang Dibuka ({{ $openEvents->count() }})</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         @foreach($openEvents as $ev)
-            <div class="bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
-                <div>
-                    <div class="font-semibold text-slate-900 text-sm">{{ $ev->nama }}</div>
-                    <div class="text-xs text-slate-500">{{ $ev->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $ev->lokasi ?? '-' }}</div>
+            <div class="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="font-semibold text-slate-900 text-sm">{{ $ev->nama }}</div>
+                        <div class="text-xs text-slate-500">{{ $ev->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $ev->lokasi ?? '-' }}</div>
+                    </div>
+                    @if($ev->terbuka_untuk_umum)
+                        <span class="badge badge-blue text-[10px] shrink-0">Terbuka untuk Umum</span>
+                    @endif
                 </div>
-                <a href="{{ route('jobfair.publik') }}" class="btn-primary text-xs shrink-0">Daftar Stan</a>
+                <details>
+                    <summary class="cursor-pointer btn-primary text-xs inline-flex py-1.5 px-3"><i class="fas fa-store"></i><span>Daftarkan Stan Sekarang</span></summary>
+                    <form method="POST" action="{{ route('perusahaan.jobfair.register', $ev) }}" class="mt-2.5 space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        @csrf
+                        <div>
+                            <label class="label text-xs">Posisi yang Dibuka *</label>
+                            <input class="input text-xs" name="posisi_dibuka" placeholder="Contoh: Operator, Teknisi, Admin" required>
+                        </div>
+                        <div>
+                            <label class="label text-xs">Kebutuhan Stan / Meja</label>
+                            <input class="input text-xs" name="kebutuhan_stan" placeholder="Contoh: 1 meja, 2 kursi, stop kontak">
+                        </div>
+                        <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input type="checkbox" name="butuh_ruang_interview" value="1" class="mt-0.5 rounded border-slate-300 text-brand-600">
+                            <span><strong>Adakan Walk-In Interview</strong> (minta ruang wawancara BKK)</span>
+                        </label>
+                        <button type="submit" class="btn-primary text-xs py-1.5 px-3">Kirim Pendaftaran Stan</button>
+                    </form>
+                </details>
             </div>
         @endforeach
     </div>
@@ -68,7 +91,7 @@
                             </td>
                             <td class="py-3">
                                 <a href="{{ route('perusahaan.jobfair.stan', $reg->jobFair) }}" class="btn-primary py-1.5 px-3 text-xs">
-                                    <i class="fas fa-qrcode"></i><span>Kelola Antrean &amp; Scan QR</span>
+                                    <i class="fas fa-list-ol"></i><span>Kelola Stan &amp; Antrean</span>
                                 </a>
                             </td>
                         </tr>
