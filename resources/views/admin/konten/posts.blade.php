@@ -57,15 +57,21 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <span class="badge badge-blue">{{ $p->kategori_label }}</span>
+                            @if(!$p->is_published)
+                                <span class="badge badge-amber">Draft</span>
+                            @endif
                             <span class="text-xs text-slate-400">{{ $p->created_at->format('d/m/Y') }}</span>
                         </div>
                         <a href="{{ route('berita.show', $p->slug) }}" class="font-bold text-slate-900 hover:text-brand-600 block mt-1">{{ $p->judul }}</a>
                         <p class="text-xs text-slate-500 mt-0.5">{{ $p->ringkasan }}</p>
                     </div>
-                    <form method="POST" action="{{ route('admin.posts.destroy', $p) }}" onsubmit="return confirm('Hapus konten ini?')">
-                        @csrf @method('DELETE')
-                        <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Hapus</button>
-                    </form>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <a href="{{ route('admin.posts.edit', $p) }}" class="text-xs font-semibold text-amber-600 hover:underline">Edit</a>
+                        <form method="POST" action="{{ route('admin.posts.destroy', $p) }}" onsubmit="return confirm('Hapus konten ini?')">
+                            @csrf @method('DELETE')
+                            <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Hapus</button>
+                        </form>
+                    </div>
                 </div>
             @empty
                 <div class="py-8 text-center text-sm text-slate-500">Belum ada berita atau agenda.</div>

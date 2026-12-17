@@ -8,6 +8,7 @@
     </div>
     <div class="flex flex-wrap gap-2">
         @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+            <a href="{{ route('admin.alumni.create') }}" class="btn-primary">+ Tambah Alumni</a>
             <a href="{{ route('admin.alumni.import') }}" class="btn-secondary">Impor CSV</a>
         @endif
         <a href="{{ route('admin.alumni.export') }}" class="btn-secondary">Ekspor CSV</a>
@@ -75,7 +76,19 @@
                     <td class="py-2 pr-3 text-gray-700">{{ $a->jurusan->nama ?? '-' }}</td>
                     <td class="py-2 pr-3 text-gray-700">{{ $a->tahun_lulus }}</td>
                     <td class="py-2 pr-3"><span class="px-2 py-1 rounded bg-gray-100 text-gray-700 text-xs">{{ $a->status_label }}</span></td>
-                    <td class="py-2"><a class="text-blue-600 hover:underline" href="{{ route('admin.alumni.show', $a) }}">Detail</a></td>
+                    <td class="py-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
+                            <a class="text-blue-600 hover:underline" href="{{ route('admin.alumni.show', $a) }}">Detail</a>
+                            @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+                                <a class="text-amber-600 hover:underline" href="{{ route('admin.alumni.edit', $a) }}">Edit</a>
+                                <form method="POST" action="{{ route('admin.alumni.destroy', $a) }}" class="inline" onsubmit="return confirm('Hapus data alumni {{ addslashes($a->user?->name ?? 'ini') }}? Akun loginnya akan dinonaktifkan.')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-rose-600 hover:underline">Hapus</button>
+                                </form>
+                            @endif
+                        </div>
+                    </td>
                 </tr>
             @empty
                 <tr><td colspan="6" class="py-4 text-gray-500">Belum ada data alumni.</td></tr>

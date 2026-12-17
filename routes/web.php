@@ -88,7 +88,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/alumni-import/preview', [AdminController::class, 'alumniImportPreview'])->name('admin.alumni.import.preview');
     Route::post('/admin/alumni-import/commit', [AdminController::class, 'alumniImportCommit'])->name('admin.alumni.import.commit');
     Route::post('/admin/alumni-promote-kelas12', [AdminController::class, 'alumniPromoteKelas12'])->name('admin.alumni.promote');
+    Route::get('/admin/alumni/create', [AdminController::class, 'alumniCreate'])->name('admin.alumni.create');
+    Route::post('/admin/alumni', [AdminController::class, 'alumniStore'])->name('admin.alumni.store');
     Route::get('/admin/alumni/{alumni}', [AdminController::class, 'alumniShow'])->name('admin.alumni.show');
+    Route::get('/admin/alumni/{alumni}/edit', [AdminController::class, 'alumniEdit'])->name('admin.alumni.edit');
+    Route::put('/admin/alumni/{alumni}', [AdminController::class, 'alumniUpdate'])->name('admin.alumni.update');
+    Route::delete('/admin/alumni/{alumni}', [AdminController::class, 'alumniDestroy'])->name('admin.alumni.destroy');
     Route::post('/admin/alumni/{alumni}/verify', [AdminController::class, 'alumniVerify'])->name('admin.alumni.verify');
     Route::post('/admin/alumni/{alumni}/contact-log', [AdminController::class, 'alumniAddContactLog'])->name('admin.alumni.contact-log');
     Route::post('/admin/alumni/{alumni}/contact-token', [AdminController::class, 'alumniGenerateContactToken'])->name('admin.alumni.contact-token');
@@ -98,6 +103,11 @@ Route::middleware('auth')->group(function () {
 
     // Perusahaan admin & MoU
     Route::get('/admin/perusahaan', [AdminController::class, 'perusahaanIndex'])->name('admin.perusahaan.index');
+    Route::get('/admin/perusahaan/create', [AdminController::class, 'perusahaanCreate'])->name('admin.perusahaan.create');
+    Route::post('/admin/perusahaan', [AdminController::class, 'perusahaanStore'])->name('admin.perusahaan.store');
+    Route::get('/admin/perusahaan/{perusahaan}/edit', [AdminController::class, 'perusahaanEdit'])->name('admin.perusahaan.edit');
+    Route::put('/admin/perusahaan/{perusahaan}', [AdminController::class, 'perusahaanUpdate'])->name('admin.perusahaan.update');
+    Route::delete('/admin/perusahaan/{perusahaan}', [AdminController::class, 'perusahaanDestroy'])->name('admin.perusahaan.destroy');
     Route::patch('/admin/perusahaan/{perusahaan}/verify', [AdminController::class, 'perusahaanVerify'])->name('admin.perusahaan.verify');
     Route::patch('/admin/perusahaan/{perusahaan}/mou', [AdminController::class, 'perusahaanMou'])->name('admin.perusahaan.mou');
     Route::patch('/admin/perusahaan/{perusahaan}/suspend', [AdminController::class, 'perusahaanToggleSuspend'])->name('admin.perusahaan.suspend');
@@ -115,6 +125,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/admin/users/{user}', [AdminUserController::class, 'destroy'])->name('admin.users.destroy');
     Route::get('/admin/pesan-kontak', [AdminController::class, 'contactMessagesIndex'])->name('admin.pesan-kontak.index');
     Route::patch('/admin/pesan-kontak/{message}', [AdminController::class, 'contactMessagesUpdate'])->name('admin.pesan-kontak.update');
+    Route::delete('/admin/pesan-kontak/{message}', [AdminController::class, 'contactMessagesDestroy'])->name('admin.pesan-kontak.destroy');
     Route::get('/admin/sistem', [AdminController::class, 'systemIndex'])->name('admin.sistem.index');
     Route::get('/admin/sistem/backup', [AdminController::class, 'systemDownloadBackup'])->name('admin.sistem.backup');
     Route::post('/admin/sistem/cleanup', [AdminController::class, 'systemCleanupStorage'])->name('admin.sistem.cleanup');
@@ -125,6 +136,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/admin/jurusans/{jurusan}', [AdminUserController::class, 'jurusansDestroy'])->name('admin.jurusans.destroy');
     Route::get('/admin/konten/berita', [KontenController::class, 'adminPostsIndex'])->name('admin.posts.index');
     Route::post('/admin/konten/berita', [KontenController::class, 'adminPostsStore'])->name('admin.posts.store');
+    Route::get('/admin/konten/berita/{post}/edit', [KontenController::class, 'adminPostsEdit'])->name('admin.posts.edit');
+    Route::put('/admin/konten/berita/{post}', [KontenController::class, 'adminPostsUpdate'])->name('admin.posts.update');
     Route::delete('/admin/konten/berita/{post}', [KontenController::class, 'adminPostsDestroy'])->name('admin.posts.destroy');
     Route::get('/admin/konten/galeri', [KontenController::class, 'adminGaleriIndex'])->name('admin.galeri.index');
     Route::post('/admin/konten/galeri', [KontenController::class, 'adminGaleriStore'])->name('admin.galeri.store');

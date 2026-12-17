@@ -97,6 +97,52 @@ class KontenController extends Controller
         return back()->with('success', 'Konten publik berhasil disimpan.');
     }
 
+    public function adminPostsEdit(Post $post)
+    {
+        $this->authorizeManage();
+        return view('admin.konten.post-edit', compact('post'));
+    }
+
+    public function adminPostsUpdate(Request $request, Post $post)
+    {
+        $this->authorizeManage();
+        $data = $request->validate([
+            'judul' => ['required', 'string', 'max:255'],
+            'kategori' => ['required', 'in:berita,pengumuman,agenda'],
+            'ringkasan' => ['nullable', 'string', 'max:500'],
+            'konten' => ['required', 'string'],
+            'tanggal_acara' => ['nullable', 'date'],
+            'gambar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'is_published' => ['nullable', 'boolean'],
+        ]);
+
+        $gambarPath = $post->gambar_path;
+        if ($request->boolean('remove_gambar') && $gambarPath) {
+            Storage::disk('public')->delete($gambarPath);
+            $gambarPath = null;
+        }
+        if ($request->hasFile('gambar')) {
+            if ($gambarPath) {
+                Storage::disk('public')->delete($gambarPath);
+            }
+            $gambarPath = $this->images->storeAsWebp($request->file('gambar'), 'posts', 'public', 1200, 82)['path'];
+        }
+
+        $post->update([
+            'judul' => $data['judul'],
+            'kategori' => $data['kategori'],
+            'ringkasan' => ! empty($data['ringkasan']) ? $data['ringkasan'] : Str::limit(strip_tags($data['konten']), 160),
+            'konten' => $data['konten'],
+            'gambar_path' => $gambarPath,
+            'tanggal_acara' => $data['tanggal_acara'] ?? null,
+            'is_published' => $request->boolean('is_published'),
+        ]);
+
+        ActivityLog::record('post_update', "Konten diperbarui: {$post->judul}", $post);
+
+        return redirect()->route('admin.posts.index')->with('success', 'Konten publik berhasil diperbarui.');
+    }
+
     public function adminPostsDestroy(Post $post)
     {
         $this->authorizeManage();

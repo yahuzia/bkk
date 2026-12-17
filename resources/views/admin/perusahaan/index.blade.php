@@ -9,6 +9,9 @@
         <p class="text-sm text-slate-600">Verifikasi perusahaan pendaftar, kelola berkas MoU BKK &amp; MoU PKL, serta buat template perjanjian kerja sama.</p>
     </div>
     <div class="flex flex-wrap gap-2">
+        @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+            <a href="{{ route('admin.perusahaan.create') }}" class="btn-primary text-xs">+ Tambah Perusahaan / LPK</a>
+        @endif
         <a href="{{ route('admin.mou.template', ['jenis' => 'bkk']) }}" class="btn-secondary text-xs"><i class="fas fa-file-signature text-brand-600"></i><span>Template MoU BKK</span></a>
         <a href="{{ route('admin.mou.template', ['jenis' => 'pkl']) }}" class="btn-secondary text-xs"><i class="fas fa-file-contract text-emerald-700"></i><span>Template MoU PKL</span></a>
         <a href="{{ route('admin.mou.template', ['jenis' => 'lpk']) }}" class="btn-secondary text-xs"><i class="fas fa-globe-asia text-sky-700"></i><span>Template MoU LPK</span></a>
@@ -196,14 +199,21 @@
                                     <button class="btn-primary py-1.5 px-2.5 text-xs w-full" type="submit">Simpan Data MoU</button>
                                 </form>
                             </details>
-                            @if($p->user)
-                                <form method="POST" action="{{ route('admin.perusahaan.suspend', $p) }}" onsubmit="return confirm('{{ $p->user->is_active ? 'Tangguhkan akun perusahaan ini dan tutup lowongan aktifnya?' : 'Aktifkan kembali akun perusahaan ini?' }}')">
-                                    @csrf @method('PATCH')
-                                    <button type="submit" class="text-xs font-semibold {{ $p->user->is_active ? 'text-rose-600' : 'text-emerald-700' }} hover:underline">
-                                        {{ $p->user->is_active ? 'Tangguhkan Akun' : 'Aktifkan Akun' }}
-                                    </button>
+                            <div class="flex flex-wrap items-center gap-3 pt-1">
+                                <a href="{{ route('admin.perusahaan.edit', $p) }}" class="text-xs font-semibold text-amber-600 hover:underline">Edit Data</a>
+                                @if($p->user)
+                                    <form method="POST" action="{{ route('admin.perusahaan.suspend', $p) }}" class="inline" onsubmit="return confirm('{{ $p->user->is_active ? 'Tangguhkan akun perusahaan ini dan tutup lowongan aktifnya?' : 'Aktifkan kembali akun perusahaan ini?' }}')">
+                                        @csrf @method('PATCH')
+                                        <button type="submit" class="text-xs font-semibold {{ $p->user->is_active ? 'text-amber-700' : 'text-emerald-700' }} hover:underline">
+                                            {{ $p->user->is_active ? 'Tangguhkan Akun' : 'Aktifkan Akun' }}
+                                        </button>
+                                    </form>
+                                @endif
+                                <form method="POST" action="{{ route('admin.perusahaan.destroy', $p) }}" class="inline" onsubmit="return confirm('Hapus perusahaan {{ addslashes($p->nama_perusahaan) }}? Lowongan aktifnya akan ditutup dan akun login dinonaktifkan.')">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Hapus</button>
                                 </form>
-                            @endif
+                            </div>
                         @else
                             <span class="text-slate-400 text-xs">Hanya baca</span>
                         @endif

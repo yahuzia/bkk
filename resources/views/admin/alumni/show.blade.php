@@ -13,7 +13,17 @@
                 @if($alumni->perlu_verifikasi_bkk)<span class="badge badge-amber ml-1">Perlu Verifikasi BKK</span>@elseif($alumni->verified_at)<span class="badge badge-green ml-1">Terverifikasi BKK</span>@endif
             </p>
         </div>
-        <a href="{{ route('admin.alumni.index') }}" class="btn-secondary">Kembali</a>
+        <div class="flex flex-wrap items-center gap-2">
+            @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+                <a href="{{ route('admin.alumni.edit', $alumni) }}" class="btn-primary">Edit Data Alumni</a>
+                <form method="POST" action="{{ route('admin.alumni.destroy', $alumni) }}" class="inline" onsubmit="return confirm('Hapus data alumni {{ addslashes($alumni->user?->name ?? 'ini') }}? Akun loginnya akan dinonaktifkan.')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition">Hapus Alumni</button>
+                </form>
+            @endif
+            <a href="{{ route('admin.alumni.index') }}" class="btn-secondary">Kembali</a>
+        </div>
     </div>
 
     @if(($alumni->perlu_verifikasi_bkk || !$alumni->nis || !$alumni->nisn) && auth()->user()->hasAnyRole(['admin', 'staff_bkk']))

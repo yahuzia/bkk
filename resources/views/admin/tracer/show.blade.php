@@ -14,6 +14,11 @@
     <div class="flex gap-2 flex-wrap">
         @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
             <a href="{{ route('admin.tracer.edit', $period) }}" class="btn-secondary">Edit Periode</a>
+            <form method="POST" action="{{ route('admin.tracer.destroy', $period) }}" class="inline" onsubmit="return confirm('Hapus periode tracer {{ addslashes($period->nama) }} beserta seluruh datanya?')">
+                @csrf
+                @method('DELETE')
+                <button class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition" type="submit">Hapus Periode</button>
+            </form>
             <form method="POST" action="{{ route('admin.tracer.reminder', $period) }}" class="inline">
                 @csrf
                 <button class="btn-secondary" type="submit"><i class="far fa-envelope"></i><span>Kirim Pengingat</span></button>

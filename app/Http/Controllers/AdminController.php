@@ -13,14 +13,18 @@ use App\Models\Lowongan;
 use App\Models\LowonganReport;
 use App\Models\Perusahaan;
 use App\Models\Post;
+use App\Models\Role;
 use App\Models\Sertifikat;
 use App\Models\SiteSetting;
+use App\Models\User;
 use App\Notifications\BkkNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends Controller
@@ -124,6 +128,205 @@ class AdminController extends Controller
         ActivityLog::record('verifikasi_alumni', "Staf BKK memverifikasi akun alumni: ".($alumni->user?->name ?? $alumni->id), $alumni);
 
         return back()->with('success', 'Data alumni berhasil diverifikasi oleh BKK.');
+    }
+
+    public function alumniCreate()
+    {
+        $this->authorizeManage();
+        $jurusans = Jurusan::orderBy('nama')->get();
+
+        return view('admin.alumni.form', [
+            'alumni' => new Alumni([
+                'status' => 'belum_bekerja',
+                'tahun_lulus' => (int) date('Y'),
+            ]),
+            'jurusans' => $jurusans,
+        ]);
+    }
+
+    public function alumniStore(Request $request)
+    {
+        $this->authorizeManage();
+        $data = $this->validateAlumniPayload($request);
+
+        $alumni = DB::transaction(function () use ($data) {
+            $rawPassword = ! empty($data['password'])
+                ? $data['password']
+                : (! empty($data['nis']) ? $data['nis'] : Str::random(10));
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'] ?? null,
+                'nis' => ! empty($data['nis']) ? $data['nis'] : null,
+                'nisn' => ! empty($data['nisn']) ? $data['nisn'] : null,
+                'jurusan_id' => $data['jurusan_id'],
+                'password' => Hash::make($rawPassword),
+                'is_active' => $data['is_active'],
+                'email_verified_at' => now(),
+            ]);
+
+            $role = Role::firstOrCreate(['name' => 'alumni'], ['display_name' => 'Alumni']);
+            $user->roles()->syncWithoutDetaching([$role->id]);
+
+            return Alumni::create($this->alumniAttributes($data, $user->id, true));
+        });
+
+        ActivityLog::record('tambah_alumni', 'Menambahkan data alumni: ' . $data['name'], $alumni);
+
+        return redirect()->route('admin.alumni.show', $alumni)
+            ->with('success', 'Data alumni berhasil ditambahkan.');
+    }
+
+    public function alumniEdit(Alumni $alumni)
+    {
+        $this->authorizeManage();
+        $alumni->load('user');
+        $jurusans = Jurusan::orderBy('nama')->get();
+
+        return view('admin.alumni.form', compact('alumni', 'jurusans'));
+    }
+
+    public function alumniUpdate(Request $request, Alumni $alumni)
+    {
+        $this->authorizeManage();
+        $data = $this->validateAlumniPayload($request, $alumni);
+
+        DB::transaction(function () use ($alumni, $data) {
+            if ($alumni->user) {
+                $userPayload = [
+                    'name' => $data['name'],
+                    'email' => $data['email'],
+                    'phone' => $data['phone'] ?? null,
+                    'nis' => ! empty($data['nis']) ? $data['nis'] : null,
+                    'nisn' => ! empty($data['nisn']) ? $data['nisn'] : null,
+                    'jurusan_id' => $data['jurusan_id'],
+                    'is_active' => $data['is_active'],
+                ];
+                if (! empty($data['password'])) {
+                    $userPayload['password'] = Hash::make($data['password']);
+                }
+                $alumni->user->update($userPayload);
+            }
+
+            $attrs = $this->alumniAttributes($data, $alumni->user_id, false);
+            if (! $data['perlu_verifikasi_bkk'] && ! $alumni->verified_at) {
+                $attrs['verified_at'] = now();
+            }
+            $alumni->update($attrs);
+        });
+
+        ActivityLog::record('edit_alumni', 'Memperbarui data alumni: ' . $data['name'], $alumni);
+
+        return redirect()->route('admin.alumni.show', $alumni)
+            ->with('success', 'Data alumni berhasil diperbarui.');
+    }
+
+    public function alumniDestroy(Alumni $alumni)
+    {
+        $this->authorizeManage();
+        $label = $alumni->user?->name ?? ('Alumni #' . $alumni->id);
+
+        DB::transaction(function () use ($alumni) {
+            $user = $alumni->user;
+            $alumni->update([
+                'nis' => null,
+                'nisn' => null,
+            ]);
+            $alumni->delete();
+            $this->archiveUserForDeletion($user);
+        });
+
+        ActivityLog::record('hapus_alumni', 'Menghapus data alumni: ' . $label);
+
+        return redirect()->route('admin.alumni.index')
+            ->with('success', 'Data alumni ' . $label . ' berhasil dihapus.');
+    }
+
+    private function validateAlumniPayload(Request $request, ?Alumni $alumni = null): array
+    {
+        $userId = $alumni?->user_id;
+        $alumniId = $alumni?->id;
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($userId)],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'nis' => ['nullable', 'string', 'max:30', Rule::unique('alumnis', 'nis')->ignore($alumniId)],
+            'nisn' => ['nullable', 'string', 'max:30', Rule::unique('alumnis', 'nisn')->ignore($alumniId)],
+            'jurusan_id' => ['required', 'exists:jurusans,id'],
+            'tahun_lulus' => ['required', 'integer', 'min:1990', 'max:2100'],
+            'wali_kelas' => ['nullable', 'string', 'max:120'],
+            'jenis_kelamin' => ['nullable', 'in:L,P'],
+            'tempat_lahir' => ['nullable', 'string', 'max:100'],
+            'tanggal_lahir' => ['nullable', 'date'],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'provinsi' => ['nullable', 'string', 'max:100'],
+            'kabupaten_kota' => ['nullable', 'string', 'max:100'],
+            'status' => ['required', 'in:bekerja,kuliah,wirausaha,belum_bekerja,lainnya'],
+            'pekerjaan' => ['nullable', 'string', 'max:150'],
+            'nama_perusahaan' => ['nullable', 'string', 'max:150'],
+            'posisi' => ['nullable', 'string', 'max:150'],
+            'nama_pt' => ['nullable', 'string', 'max:150'],
+            'jurusan_pt' => ['nullable', 'string', 'max:150'],
+            'tahun_mulai_kuliah' => ['nullable', 'integer', 'min:1990', 'max:2100'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+        ]);
+
+        $data['is_siswa_kelas_12'] = $request->boolean('is_siswa_kelas_12');
+        $data['perlu_verifikasi_bkk'] = $request->boolean('perlu_verifikasi_bkk');
+        $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
+
+        return $data;
+    }
+
+    private function alumniAttributes(array $data, ?int $userId, bool $isCreate): array
+    {
+        $attrs = [
+            'jurusan_id' => $data['jurusan_id'],
+            'nis' => ! empty($data['nis']) ? $data['nis'] : null,
+            'nisn' => ! empty($data['nisn']) ? $data['nisn'] : null,
+            'tahun_lulus' => $data['tahun_lulus'],
+            'is_siswa_kelas_12' => $data['is_siswa_kelas_12'],
+            'perlu_verifikasi_bkk' => $data['perlu_verifikasi_bkk'],
+            'wali_kelas' => $data['wali_kelas'] ?? null,
+            'jenis_kelamin' => $data['jenis_kelamin'] ?? null,
+            'tempat_lahir' => $data['tempat_lahir'] ?? null,
+            'tanggal_lahir' => $data['tanggal_lahir'] ?? null,
+            'alamat' => $data['alamat'] ?? null,
+            'provinsi' => $data['provinsi'] ?? null,
+            'kabupaten_kota' => $data['kabupaten_kota'] ?? null,
+            'status' => $data['status'],
+            'pekerjaan' => $data['pekerjaan'] ?? null,
+            'nama_perusahaan' => $data['nama_perusahaan'] ?? null,
+            'posisi' => $data['posisi'] ?? null,
+            'nama_pt' => $data['nama_pt'] ?? null,
+            'jurusan_pt' => $data['jurusan_pt'] ?? null,
+            'tahun_mulai_kuliah' => $data['tahun_mulai_kuliah'] ?? null,
+        ];
+
+        if ($isCreate) {
+            $attrs['user_id'] = $userId;
+            if (! $data['perlu_verifikasi_bkk']) {
+                $attrs['verified_at'] = now();
+            }
+        }
+
+        return $attrs;
+    }
+
+    private function archiveUserForDeletion(?User $user): void
+    {
+        if (! $user) {
+            return;
+        }
+        $prefix = 'deleted_' . $user->id . '_' . now()->timestamp . '_';
+        $user->update([
+            'email' => Str::limit($prefix . $user->email, 250, ''),
+            'nis' => null,
+            'nisn' => null,
+            'is_active' => false,
+        ]);
+        $user->delete();
     }
 
     public function alumniShow(Alumni $alumni)
@@ -408,6 +611,169 @@ class AdminController extends Controller
         return view('admin.perusahaan.index', compact('perusahaans'));
     }
 
+    public function perusahaanCreate()
+    {
+        $this->authorizeManage();
+
+        return view('admin.perusahaan.form', [
+            'perusahaan' => new Perusahaan([
+                'jenis_mitra' => 'perusahaan',
+                'status_verifikasi' => 'disetujui',
+            ]),
+        ]);
+    }
+
+    public function perusahaanStore(Request $request)
+    {
+        $this->authorizeManage();
+        $data = $this->validatePerusahaanPayload($request);
+
+        $perusahaan = DB::transaction(function () use ($data) {
+            $rawPassword = ! empty($data['password']) ? $data['password'] : Str::random(12);
+            $user = User::create([
+                'name' => ! empty($data['nama_pic']) ? $data['nama_pic'] : $data['nama_perusahaan'],
+                'email' => $data['user_email'],
+                'phone' => $data['user_phone'] ?? ($data['no_pic'] ?? null),
+                'password' => Hash::make($rawPassword),
+                'is_active' => $data['is_active'],
+                'email_verified_at' => now(),
+            ]);
+
+            $role = Role::firstOrCreate(['name' => 'perusahaan'], ['display_name' => 'Perusahaan Mitra']);
+            $user->roles()->syncWithoutDetaching([$role->id]);
+
+            $attrs = $this->perusahaanAttributes($data);
+            $attrs['user_id'] = $user->id;
+            if ($data['status_verifikasi'] === 'disetujui') {
+                $attrs['diverifikasi_pada'] = now();
+            }
+
+            return Perusahaan::create($attrs);
+        });
+
+        ActivityLog::record('tambah_perusahaan', 'Menambahkan perusahaan mitra: ' . $perusahaan->nama_perusahaan, $perusahaan);
+
+        return redirect()->route('admin.perusahaan.index')
+            ->with('success', 'Data perusahaan / LPK mitra berhasil ditambahkan.');
+    }
+
+    public function perusahaanEdit(Perusahaan $perusahaan)
+    {
+        $this->authorizeManage();
+        $perusahaan->load('user');
+
+        return view('admin.perusahaan.form', compact('perusahaan'));
+    }
+
+    public function perusahaanUpdate(Request $request, Perusahaan $perusahaan)
+    {
+        $this->authorizeManage();
+        $data = $this->validatePerusahaanPayload($request, $perusahaan);
+
+        DB::transaction(function () use ($perusahaan, $data) {
+            if ($perusahaan->user) {
+                $userPayload = [
+                    'name' => ! empty($data['nama_pic']) ? $data['nama_pic'] : $data['nama_perusahaan'],
+                    'email' => $data['user_email'],
+                    'phone' => $data['user_phone'] ?? ($data['no_pic'] ?? null),
+                    'is_active' => $data['is_active'],
+                ];
+                if (! empty($data['password'])) {
+                    $userPayload['password'] = Hash::make($data['password']);
+                }
+                $perusahaan->user->update($userPayload);
+            }
+
+            $attrs = $this->perusahaanAttributes($data);
+            if ($data['status_verifikasi'] === 'disetujui' && ! $perusahaan->diverifikasi_pada) {
+                $attrs['diverifikasi_pada'] = now();
+            }
+            $perusahaan->update($attrs);
+        });
+
+        ActivityLog::record('edit_perusahaan', 'Memperbarui data perusahaan: ' . $perusahaan->nama_perusahaan, $perusahaan);
+
+        return redirect()->route('admin.perusahaan.index')
+            ->with('success', 'Data perusahaan ' . $perusahaan->nama_perusahaan . ' berhasil diperbarui.');
+    }
+
+    public function perusahaanDestroy(Perusahaan $perusahaan)
+    {
+        $this->authorizeManage();
+        $nama = $perusahaan->nama_perusahaan;
+
+        DB::transaction(function () use ($perusahaan) {
+            $perusahaan->lowongans()->where('status', '!=', 'ditutup')->update(['status' => 'ditutup']);
+
+            foreach ($perusahaan->members()->with('user')->get() as $member) {
+                $this->archiveUserForDeletion($member->user);
+                $member->delete();
+            }
+
+            $owner = $perusahaan->user;
+            $perusahaan->delete();
+            $this->archiveUserForDeletion($owner);
+        });
+
+        ActivityLog::record('hapus_perusahaan', 'Menghapus data perusahaan: ' . $nama);
+
+        return redirect()->route('admin.perusahaan.index')
+            ->with('success', 'Perusahaan ' . $nama . ' berhasil dihapus dan lowongan aktifnya ditutup.');
+    }
+
+    private function validatePerusahaanPayload(Request $request, ?Perusahaan $perusahaan = null): array
+    {
+        $userId = $perusahaan?->user_id;
+
+        $data = $request->validate([
+            'nama_perusahaan' => ['required', 'string', 'max:180'],
+            'jenis_mitra' => ['required', 'in:perusahaan,lpk'],
+            'nib' => ['nullable', 'string', 'max:60'],
+            'nomor_izin_lpk' => ['nullable', 'string', 'max:100'],
+            'negara_tujuan' => ['nullable', 'string', 'max:100'],
+            'bidang_usaha' => ['nullable', 'string', 'max:150'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'kota' => ['nullable', 'string', 'max:100'],
+            'provinsi' => ['nullable', 'string', 'max:100'],
+            'deskripsi' => ['nullable', 'string', 'max:2000'],
+            'nama_pic' => ['nullable', 'string', 'max:120'],
+            'jabatan_pic' => ['nullable', 'string', 'max:100'],
+            'no_pic' => ['nullable', 'string', 'max:30'],
+            'email_pic' => ['nullable', 'email', 'max:150'],
+            'status_verifikasi' => ['required', 'in:menunggu,disetujui,ditolak'],
+            'user_email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($userId)],
+            'user_phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+        ]);
+
+        $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
+
+        return $data;
+    }
+
+    private function perusahaanAttributes(array $data): array
+    {
+        return [
+            'nama_perusahaan' => $data['nama_perusahaan'],
+            'jenis_mitra' => $data['jenis_mitra'],
+            'nib' => $data['nib'] ?? null,
+            'nomor_izin_lpk' => $data['jenis_mitra'] === 'lpk' ? ($data['nomor_izin_lpk'] ?? null) : null,
+            'negara_tujuan' => $data['jenis_mitra'] === 'lpk' ? ($data['negara_tujuan'] ?? null) : null,
+            'bidang_usaha' => $data['bidang_usaha'] ?? null,
+            'website' => $data['website'] ?? null,
+            'alamat' => $data['alamat'] ?? null,
+            'kota' => $data['kota'] ?? null,
+            'provinsi' => $data['provinsi'] ?? null,
+            'deskripsi' => $data['deskripsi'] ?? null,
+            'nama_pic' => $data['nama_pic'] ?? null,
+            'jabatan_pic' => $data['jabatan_pic'] ?? null,
+            'no_pic' => $data['no_pic'] ?? null,
+            'email_pic' => $data['email_pic'] ?? $data['user_email'],
+            'status_verifikasi' => $data['status_verifikasi'],
+        ];
+    }
+
     public function perusahaanVerify(Request $request, Perusahaan $perusahaan)
     {
         $this->authorizeManage();
@@ -550,6 +916,17 @@ class AdminController extends Controller
         $data = $request->validate(['status' => ['required', 'in:baru,dibaca,selesai']]);
         $message->update($data);
         return back()->with('success', 'Status pesan diperbarui.');
+    }
+
+    public function contactMessagesDestroy(ContactMessage $message)
+    {
+        $this->authorizeManage();
+        $subject = $message->subjek;
+        $message->delete();
+
+        ActivityLog::record('hapus_pesan_kontak', 'Menghapus pesan kontak: ' . $subject);
+
+        return back()->with('success', 'Pesan kontak berhasil dihapus.');
     }
 
     public function systemIndex()

@@ -37,15 +37,21 @@
                         <span class="badge {{ $m->status === 'selesai' ? 'badge-green' : ($m->status === 'dibaca' ? 'badge-blue' : 'badge-amber') }}">{{ $m->status_label }}</span>
                     </td>
                     <td class="py-3">
-                        <form method="POST" action="{{ route('admin.pesan-kontak.update', $m) }}" class="flex gap-1.5 items-center">
-                            @csrf @method('PATCH')
-                            <select name="status" class="input py-1 text-xs w-28">
-                                <option value="baru" {{ $m->status === 'baru' ? 'selected' : '' }}>Baru</option>
-                                <option value="dibaca" {{ $m->status === 'dibaca' ? 'selected' : '' }}>Dibaca</option>
-                                <option value="selesai" {{ $m->status === 'selesai' ? 'selected' : '' }}>Selesai</option>
-                            </select>
-                            <button type="submit" class="btn-secondary py-1 px-2.5 text-xs">Simpan</button>
-                        </form>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <form method="POST" action="{{ route('admin.pesan-kontak.update', $m) }}" class="flex gap-1.5 items-center">
+                                @csrf @method('PATCH')
+                                <select name="status" class="input py-1 text-xs w-28">
+                                    <option value="baru" {{ $m->status === 'baru' ? 'selected' : '' }}>Baru</option>
+                                    <option value="dibaca" {{ $m->status === 'dibaca' ? 'selected' : '' }}>Dibaca</option>
+                                    <option value="selesai" {{ $m->status === 'selesai' ? 'selected' : '' }}>Selesai</option>
+                                </select>
+                                <button type="submit" class="btn-secondary py-1 px-2.5 text-xs">Simpan</button>
+                            </form>
+                            <form method="POST" action="{{ route('admin.pesan-kontak.destroy', $m) }}" class="inline" onsubmit="return confirm('Hapus pesan dari {{ addslashes($m->nama) }}?')">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Hapus</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             @empty
