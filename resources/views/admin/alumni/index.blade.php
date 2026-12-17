@@ -1,0 +1,84 @@
+@extends('layouts.app')
+@section('title', 'Data Alumni')
+@section('content')
+<div class="flex items-center justify-between mb-6">
+    <div>
+        <h2 class="text-2xl font-bold text-gray-900">Data Alumni</h2>
+        <p class="text-gray-600">Daftar alumni terdaftar di sistem BKK.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+            <a href="{{ route('admin.alumni.import') }}" class="btn-secondary">Impor CSV</a>
+        @endif
+        <a href="{{ route('admin.alumni.export') }}" class="btn-secondary">Ekspor CSV</a>
+        <a href="{{ route('admin.alumni.export', ['format' => 'xls']) }}" class="btn-secondary">Ekspor Excel</a>
+        <a href="{{ route('admin.dashboard') }}" class="btn-secondary">Kembali</a>
+    </div>
+</div>
+
+<div class="card mb-6">
+    <form method="GET" class="grid grid-cols-1 md:grid-cols-6 gap-3">
+        <input class="input" name="q" value="{{ request('q') }}" placeholder="Cari nama/NIS/email...">
+        <select class="input" name="jurusan_id">
+            <option value="">Semua jurusan</option>
+            @foreach($jurusans as $j)
+                <option value="{{ $j->id }}" {{ request('jurusan_id')==$j->id?'selected':'' }}>{{ $j->nama }}</option>
+            @endforeach
+        </select>
+        <input class="input" name="tahun_lulus" value="{{ request('tahun_lulus') }}" placeholder="Tahun lulus">
+        <select class="input" name="status">
+            <option value="">Semua status</option>
+            @foreach(['bekerja'=>'Bekerja','kuliah'=>'Kuliah','wirausaha'=>'Wirausaha','belum_bekerja'=>'Belum Bekerja','lainnya'=>'Lainnya'] as $v=>$l)
+                <option value="{{ $v }}" {{ request('status')==$v?'selected':'' }}>{{ $l }}</option>
+            @endforeach
+        </select>
+        <label class="inline-flex items-center gap-2 text-xs text-slate-700 px-2">
+            <input type="checkbox" name="filter_duplikat" value="1" {{ request('filter_duplikat') ? 'checked' : '' }} class="rounded border-slate-300">
+            <span>Deteksi duplikat</span>
+        </label>
+        <button class="btn-primary" type="submit">Filter</button>
+    </form>
+</div>
+
+@if(($kelas12Count ?? 0) > 0 && auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+<div class="mb-6 bg-brand-50 border border-brand-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="text-sm text-brand-900">
+        Terdapat <strong>{{ $kelas12Count }}</strong> siswa kelas 12 terdaftar. Saat kelulusan, promosikan status mereka menjadi alumni.
+    </div>
+    <form method="POST" action="{{ route('admin.alumni.promote') }}" class="flex items-center gap-2" onsubmit="return confirm('Luluskan siswa kelas 12 menjadi alumni?')">
+        @csrf
+        <input type="number" name="tahun_lulus" placeholder="Tahun (opsional)" class="input py-1.5 text-xs w-32">
+        <button type="submit" class="btn-primary py-1.5 px-3 text-xs shrink-0">Luluskan ke Alumni</button>
+    </form>
+</div>
+@endif
+
+<div class="card">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-gray-500 border-b">
+                <th class="py-2 pr-3">Nama</th><th class="py-2 pr-3">NIS/NISN</th><th class="py-2 pr-3">Jurusan</th><th class="py-2 pr-3">Lulus</th><th class="py-2 pr-3">Status</th><th class="py-2">Aksi</th>
+            </tr></thead>
+            <tbody>
+            @forelse($alumnis as $a)
+                <tr class="border-b">
+                    <td class="py-2 pr-3">
+                        <div class="font-medium text-gray-900">{{ $a->user->name ?? '-' }}</div>
+                        <div class="text-gray-500 text-xs">{{ $a->user->email ?? '' }}</div>
+                    </td>
+                    <td class="py-2 pr-3 text-gray-700">{{ $a->nis }} / {{ $a->nisn }}</td>
+                    <td class="py-2 pr-3 text-gray-700">{{ $a->jurusan->nama ?? '-' }}</td>
+                    <td class="py-2 pr-3 text-gray-700">{{ $a->tahun_lulus }}</td>
+                    <td class="py-2 pr-3"><span class="px-2 py-1 rounded bg-gray-100 text-gray-700 text-xs">{{ $a->status_label }}</span></td>
+                    <td class="py-2"><a class="text-blue-600 hover:underline" href="{{ route('admin.alumni.show', $a) }}">Detail</a></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="py-4 text-gray-500">Belum ada data alumni.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div class="mt-4">{{ $alumnis->links() }}</div>
+</div>
+@endsection
+

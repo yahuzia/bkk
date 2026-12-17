@@ -1,0 +1,302 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ActivityLog;
+use App\Models\Alumni;
+use App\Models\EmployerEvaluation;
+use App\Models\Jurusan;
+use App\Models\Lamaran;
+use App\Models\Lowongan;
+use App\Models\Penempatan;
+use App\Models\PerusahaanMember;
+use App\Models\Role;
+use App\Models\User;
+use App\Notifications\BkkNotification;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+class PerusahaanController extends Controller
+{
+    public function editProfil()
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut tidak dapat mengubah profil perusahaan.');
+
+        return view('perusahaan.profil', compact('perusahaan'));
+    }
+
+    public function updateProfil(Request $request)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut tidak dapat mengubah profil perusahaan.');
+
+        $validated = $request->validate([
+            'nama_perusahaan' => ['required', 'string', 'max:255'],
+            'jenis_mitra' => ['nullable', 'in:perusahaan,lpk'],
+            'nib' => ['nullable', 'string', 'max:50'],
+            'nomor_izin_lpk' => ['nullable', 'string', 'max:120'],
+            'bidang_usaha' => ['nullable', 'string', 'max:255'],
+            'negara_tujuan' => ['nullable', 'string', 'max:150'],
+            'alamat' => ['nullable', 'string', 'max:255'],
+            'kota' => ['nullable', 'string', 'max:100'],
+            'provinsi' => ['nullable', 'string', 'max:100'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'nama_pic' => ['required', 'string', 'max:255'],
+            'jabatan_pic' => ['nullable', 'string', 'max:100'],
+            'no_pic' => ['nullable', 'string', 'max:30'],
+            'email_pic' => ['nullable', 'email', 'max:255'],
+            'deskripsi' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $perusahaan->update($validated);
+
+        return redirect()->route('perusahaan.dashboard')->with('success', 'Profil perusahaan berhasil diperbarui.');
+    }
+
+    public function talentPool(Request $request)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+        abort_unless($perusahaan->status_verifikasi === 'disetujui', 403, 'Talent pool hanya tersedia untuk perusahaan terverifikasi.');
+
+        $q = Alumni::with(['user', 'jurusan', 'sertifikats'])
+            ->where('izin_tampil_perusahaan', true)
+            ->latest();
+
+        if ($request->filled('jurusan_id')) {
+            $q->where('jurusan_id', $request->jurusan_id);
+        }
+        if ($request->filled('tahun_lulus')) {
+            $q->where('tahun_lulus', $request->tahun_lulus);
+        }
+        if ($request->filled('status')) {
+            $q->where('status', $request->status);
+        }
+        if ($request->filled('q')) {
+            $term = $request->q;
+            $q->where(function ($w) use ($term) {
+                $w->where('pekerjaan', 'like', "%{$term}%")
+                    ->orWhere('keahlian', 'like', "%{$term}%")
+                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$term}%"));
+            });
+        }
+
+        $alumnis = $q->paginate(12)->withQueryString();
+        $jurusans = Jurusan::where('is_active', true)->orderBy('nama')->get();
+        $activeLowongans = Lowongan::where('perusahaan_id', $perusahaan->id)->aktif()->latest()->get(['id', 'judul']);
+
+        return view('perusahaan.talent-pool', compact('alumnis', 'jurusans', 'perusahaan', 'activeLowongans'));
+    }
+
+    public function talentPoolCv(Request $request, Alumni $alumni)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
+        abort_unless((bool) $alumni->izin_tampil_perusahaan, 403, 'Alumni ini tidak membuka izin tampil profil ke perusahaan.');
+
+        $alumni->load(['user', 'jurusan', 'sertifikats']);
+        $selectedSertifikats = $alumni->sertifikats;
+        $template = $request->query('template') === 'deskriptif' ? 'deskriptif' : 'profesional';
+        $activeLowongans = Lowongan::where('perusahaan_id', $perusahaan->id)->aktif()->latest()->get(['id', 'judul']);
+
+        return view('perusahaan.talent-pool-cv', compact('alumni', 'selectedSertifikats', 'template', 'perusahaan', 'activeLowongans'));
+    }
+
+    public function talentPoolCvDownload(Request $request, Alumni $alumni)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
+        abort_unless((bool) $alumni->izin_tampil_perusahaan, 403);
+
+        $alumni->load(['user', 'jurusan', 'sertifikats']);
+        $selectedSertifikats = $alumni->sertifikats;
+        $template = $request->query('template') === 'deskriptif' ? 'deskriptif' : 'profesional';
+        $safeName = preg_replace('/[^A-Za-z0-9\-]/', '-', Str::ascii($alumni->user->name ?? 'Alumni'));
+
+        return Pdf::loadView('alumni.cv-pdf', compact('alumni', 'selectedSertifikats', 'template'))
+            ->setPaper('a4', 'portrait')
+            ->download("CV-{$safeName}-{$template}.pdf");
+    }
+
+    public function talentPoolInvite(Request $request, Alumni $alumni)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
+        abort_unless((bool) $alumni->izin_tampil_perusahaan, 403);
+
+        $data = $request->validate([
+            'lowongan_id' => ['required', 'integer'],
+            'pesan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $lowongan = Lowongan::where('perusahaan_id', $perusahaan->id)
+            ->where('id', $data['lowongan_id'])
+            ->firstOrFail();
+
+        $alumni->load('user');
+        if ($alumni->user) {
+            $note = ! empty($data['pesan']) ? ' Pesan: '.$data['pesan'] : '';
+            $alumni->user->notify(new BkkNotification(
+                'Undangan Melamar dari Mitra Industri',
+                "{$perusahaan->nama_perusahaan} mengundang Anda melamar posisi '{$lowongan->judul}'.{$note}",
+                route('lowongan.show', $lowongan),
+                'info'
+            ));
+        }
+
+        ActivityLog::record('undang_talent_pool', "{$perusahaan->nama_perusahaan} mengundang ".($alumni->user->name ?? 'alumni')." melamar ke {$lowongan->judul}.", $alumni);
+
+        return back()->with('success', 'Undangan melamar berhasil dikirim ke '.($alumni->user->name ?? 'alumni').'.');
+    }
+
+    public function teamIndex()
+    {
+        $user = Auth::user();
+        $perusahaan = $user->perusahaan;
+        abort_unless($perusahaan, 403, 'Hanya akun utama perusahaan yang dapat mengelola tim perekrut.');
+        $members = PerusahaanMember::with('user')->where('perusahaan_id', $perusahaan->id)->latest()->get();
+
+        return view('perusahaan.tim', compact('perusahaan', 'members'));
+    }
+
+    public function teamStore(Request $request)
+    {
+        $perusahaan = Auth::user()->perusahaan;
+        abort_unless($perusahaan, 403);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['required', 'string', 'min:8'],
+            'peran' => ['required', 'in:admin_perusahaan,perekrut'],
+        ]);
+
+        $memberUser = User::create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'phone' => $data['phone'] ?? null,
+            'password' => Hash::make($data['password']),
+            'is_active' => true,
+            'data_consent' => true,
+            'data_consent_at' => now(),
+        ]);
+
+        if ($role = Role::where('name', 'perusahaan')->first()) {
+            $memberUser->roles()->attach($role->id);
+        }
+
+        PerusahaanMember::create([
+            'perusahaan_id' => $perusahaan->id,
+            'user_id' => $memberUser->id,
+            'peran' => $data['peran'],
+        ]);
+
+        ActivityLog::record('tim_perusahaan_tambah', "Menambah akun tim {$memberUser->name} untuk {$perusahaan->nama_perusahaan}.", $perusahaan);
+
+        return back()->with('success', "Akun tim {$memberUser->name} berhasil ditambahkan.");
+    }
+
+    public function teamDestroy(PerusahaanMember $member)
+    {
+        $perusahaan = Auth::user()->perusahaan;
+        abort_unless($perusahaan && $member->perusahaan_id === $perusahaan->id, 403);
+        $memberUser = $member->user;
+        $member->delete();
+        if ($memberUser) {
+            $memberUser->update(['is_active' => false]);
+        }
+
+        return back()->with('success', 'Anggota tim dinonaktifkan dan dihapus dari perusahaan.');
+    }
+
+    public function evaluasiIndex()
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+        abort_unless($perusahaan->status_verifikasi === 'disetujui', 403, 'Menu evaluasi tersedia setelah perusahaan terverifikasi.');
+
+        $jurusans = Jurusan::orderBy('nama')->get();
+
+        $placedIds = Penempatan::where('perusahaan_id', $perusahaan->id)->pluck('alumni_id');
+        $hiredIds = Lamaran::whereHas('lowongan', fn ($q) => $q->where('perusahaan_id', $perusahaan->id))
+            ->where('status', 'diterima')
+            ->pluck('alumni_id');
+        $candidateIds = $placedIds->merge($hiredIds)->unique()->filter();
+
+        $knownAlumnis = Alumni::with(['user', 'jurusan'])
+            ->whereIn('id', $candidateIds)
+            ->get();
+
+        $evaluations = EmployerEvaluation::with(['jurusan', 'alumni.user'])
+            ->where('perusahaan_id', $perusahaan->id)
+            ->latest()
+            ->get();
+
+        return view('perusahaan.evaluasi', compact('perusahaan', 'jurusans', 'knownAlumnis', 'evaluations'));
+    }
+
+    public function evaluasiStore(Request $request)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
+
+        $data = $request->validate([
+            'alumni_id' => ['nullable', 'exists:alumnis,id'],
+            'jurusan_id' => ['nullable', 'exists:jurusans,id'],
+            'nama_lulusan' => ['required', 'string', 'max:255'],
+            'tahun_lulus' => ['nullable', 'integer', 'min:1990', 'max:2100'],
+            'sikap_kerja' => ['required', 'integer', 'min:1', 'max:5'],
+            'kompetensi_teknis' => ['required', 'integer', 'min:1', 'max:5'],
+            'komunikasi' => ['required', 'integer', 'min:1', 'max:5'],
+            'disiplin' => ['required', 'integer', 'min:1', 'max:5'],
+            'kepuasan_umum' => ['required', 'integer', 'min:1', 'max:5'],
+            'kesesuaian_kurikulum' => ['required', 'in:sangat_sesuai,sesuai,cukup,kurang'],
+            'rekrut_lagi' => ['nullable', 'boolean'],
+            'saran_kurikulum' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if (! empty($data['alumni_id'])) {
+            $alu = Alumni::with('user')->find($data['alumni_id']);
+            if ($alu) {
+                $data['jurusan_id'] = ($data['jurusan_id'] ?? null) ?: $alu->jurusan_id;
+                $data['tahun_lulus'] = ($data['tahun_lulus'] ?? null) ?: $alu->tahun_lulus;
+            }
+        }
+
+        $eval = EmployerEvaluation::create([
+            'perusahaan_id' => $perusahaan->id,
+            'alumni_id' => $data['alumni_id'] ?? null,
+            'jurusan_id' => $data['jurusan_id'] ?? null,
+            'nama_lulusan' => trim($data['nama_lulusan']),
+            'tahun_lulus' => $data['tahun_lulus'] ?? null,
+            'sikap_kerja' => (int) $data['sikap_kerja'],
+            'kompetensi_teknis' => (int) $data['kompetensi_teknis'],
+            'komunikasi' => (int) $data['komunikasi'],
+            'disiplin' => (int) $data['disiplin'],
+            'kepuasan_umum' => (int) $data['kepuasan_umum'],
+            'kesesuaian_kurikulum' => $data['kesesuaian_kurikulum'],
+            'rekrut_lagi' => $request->boolean('rekrut_lagi'),
+            'saran_kurikulum' => $data['saran_kurikulum'] ?? null,
+        ]);
+
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['admin', 'staff_bkk']))
+            ->get()
+            ->each(fn (User $u) => $u->notify(new BkkNotification(
+                'Survei Kepuasan Pengguna Lulusan',
+                "{$perusahaan->nama_perusahaan} mengirimkan evaluasi lulusan untuk {$eval->nama_lulusan} (Skor {$eval->rata_rata_skor}/5).",
+                route('admin.laporan.index'),
+                'evaluasi'
+            )));
+
+        ActivityLog::record('evaluasi_lulusan', "{$perusahaan->nama_perusahaan} mengisi evaluasi lulusan {$eval->nama_lulusan}.", $eval);
+
+        return back()->with('success', 'Terima kasih! Evaluasi & survei kepuasan lulusan berhasil disimpan.');
+    }
+}

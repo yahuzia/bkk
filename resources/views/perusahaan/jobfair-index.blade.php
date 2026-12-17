@@ -1,0 +1,81 @@
+@extends('layouts.app')
+
+@section('title', 'Job Fair & Antrean Stan')
+
+@section('content')
+<div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Job Fair &amp; Antrean Stan Perusahaan</h1>
+        <p class="text-sm text-slate-600">Kelola keikutsertaan stan {{ $perusahaan->nama_perusahaan }}, lihat pre-apply CV alumni, dan scan QR antrean wawancara di stan.</p>
+    </div>
+    <a href="{{ route('jobfair.publik') }}" class="btn-secondary"><i class="fas fa-external-link-alt"></i><span>Daftar Event Terbuka</span></a>
+</div>
+
+@if($openEvents->isNotEmpty() && $perusahaan->status_verifikasi === 'disetujui')
+<div class="card mb-6 border-brand-200 bg-brand-50/40">
+    <h2 class="text-sm font-bold text-slate-900 mb-2">Event Job Fair Sedang Dibuka ({{ $openEvents->count() }})</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        @foreach($openEvents as $ev)
+            <div class="bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
+                <div>
+                    <div class="font-semibold text-slate-900 text-sm">{{ $ev->nama }}</div>
+                    <div class="text-xs text-slate-500">{{ $ev->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $ev->lokasi ?? '-' }}</div>
+                </div>
+                <a href="{{ route('jobfair.publik') }}" class="btn-primary text-xs shrink-0">Daftar Stan</a>
+            </div>
+        @endforeach
+    </div>
+</div>
+@endif
+
+<div class="card">
+    <h2 class="text-base font-bold text-slate-900 mb-3">Keikutsertaan Job Fair Anda ({{ $registrations->count() }})</h2>
+    @if($registrations->isEmpty())
+        <div class="text-center py-8 text-sm text-slate-500">
+            Perusahaan Anda belum terdaftar di event job fair. Buka halaman <a href="{{ route('jobfair.publik') }}" class="text-brand-600 font-semibold underline">Job Fair</a> untuk mendaftar stan.
+        </div>
+    @else
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <th class="py-2.5 pr-3">Event</th>
+                        <th class="py-2.5 pr-3">Tenant &amp; Ruang Interview</th>
+                        <th class="py-2.5 pr-3">Pre-Apply / Antrean</th>
+                        <th class="py-2.5 pr-3">Status</th>
+                        <th class="py-2.5">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach($registrations as $reg)
+                        <tr>
+                            <td class="py-3 pr-3">
+                                <div class="font-semibold text-slate-900">{{ $reg->jobFair->nama ?? '-' }}</div>
+                                <div class="text-xs text-slate-500">{{ optional($reg->jobFair->tanggal_mulai)->format('d/m/Y H:i') }} &middot; Posisi: {{ $reg->posisi_dibuka }}</div>
+                            </td>
+                            <td class="py-3 pr-3 text-xs space-y-1">
+                                <div>Tenant: <span class="font-bold text-brand-700">{{ $reg->booth_kode ?: 'Menunggu BKK' }}</span></div>
+                                @if($reg->butuh_ruang_interview)
+                                    <div>Walk-In: <span class="font-bold text-emerald-700">{{ $reg->ruang_interview ?: 'Menunggu BKK' }}</span></div>
+                                @endif
+                            </td>
+                            <td class="py-3 pr-3 tabular-nums text-xs">
+                                <span class="font-bold text-slate-900">{{ $reg->applications_count }}</span> CV &middot;
+                                <span class="text-emerald-700 font-semibold">{{ $reg->queue_count }} aktif antre</span>
+                            </td>
+                            <td class="py-3 pr-3">
+                                <span class="badge {{ $reg->status === 'disetujui' ? 'badge-green' : ($reg->status === 'batal' ? 'badge-red' : 'badge-amber') }}">{{ ucfirst($reg->status) }}</span>
+                            </td>
+                            <td class="py-3">
+                                <a href="{{ route('perusahaan.jobfair.stan', $reg->jobFair) }}" class="btn-primary py-1.5 px-3 text-xs">
+                                    <i class="fas fa-qrcode"></i><span>Kelola Antrean &amp; Scan QR</span>
+                                </a>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+</div>
+@endsection

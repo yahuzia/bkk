@@ -1,0 +1,1502 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ActivityLog;
+use App\Models\Alumni;
+use App\Models\JobFair;
+use App\Models\JobFairApplication;
+use App\Models\JobFairCompany;
+use App\Models\JobFairParticipant;
+use App\Models\Lamaran;
+use App\Models\Lowongan;
+use App\Models\User;
+use App\Notifications\BkkNotification;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+class JobFairController extends Controller
+{
+    private function admin()
+    {
+        abort_unless(Auth::user() && Auth::user()->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah', 'guru_kaprog']), 403);
+    }
+
+    private function manage()
+    {
+        abort_unless(Auth::user() && Auth::user()->hasAnyRole(['admin', 'staff_bkk']), 403);
+    }
+
+    public function index()
+    {
+        $this->admin();
+        $events = JobFair::withCount([
+            'participants',
+            'participants as alumni_participants_count' => fn ($q) => $q->where('tipe_peserta', 'alumni'),
+            'participants as umum_participants_count' => fn ($q) => $q->where('tipe_peserta', 'umum'),
+            'participants as hadir_count' => fn ($q) => $q->where('status', 'hadir'),
+            'companies',
+        ])->latest('tanggal_mulai')->get();
+
+        return view('admin.jobfair.index', compact('events'));
+    }
+
+    public function create()
+    {
+        $this->manage();
+
+        return view('admin.jobfair.form', ['event' => new JobFair()]);
+    }
+
+    public function store(Request $r)
+    {
+        $this->manage();
+        $data = $this->validateData($r);
+        $data['terbuka_untuk_umum'] = $r->boolean('terbuka_untuk_umum');
+        $data['dibuat_oleh'] = Auth::id();
+        $e = JobFair::create($data);
+        ActivityLog::record('jobfair_buat', 'Job fair dibuat: '.$e->nama, $e);
+
+        return redirect()->route('admin.jobfair.show', $e)->with('success', 'Job fair dibuat.');
+    }
+
+    public function show(JobFair $jobfair)
+    {
+        $this->admin();
+        $jobfair->load(['participants.alumni.user', 'participants.alumni.jurusan', 'companies.perusahaan', 'companies.applications']);
+        $event = $jobfair;
+
+        return view('admin.jobfair.show', compact('event'));
+    }
+
+    public function edit(JobFair $jobfair)
+    {
+        $this->manage();
+        $event = $jobfair;
+
+        return view('admin.jobfair.form', compact('event'));
+    }
+
+    public function update(Request $r, JobFair $jobfair)
+    {
+        $this->manage();
+        $data = $this->validateData($r);
+        $data['terbuka_untuk_umum'] = $r->boolean('terbuka_untuk_umum');
+        $jobfair->update($data);
+
+        return redirect()->route('admin.jobfair.show', $jobfair)->with('success', 'Job fair diperbarui.');
+    }
+
+    public function destroy(JobFair $jobfair)
+    {
+        $this->manage();
+        $jobfair->delete();
+
+        return redirect()->route('admin.jobfair.index')->with('success', 'Job fair dihapus.');
+    }
+
+    public function duplicate(JobFair $jobfair)
+    {
+        $this->manage();
+        $copy = $jobfair->replicate(['created_at', 'updated_at']);
+        $copy->nama = $jobfair->nama.' (Salinan)';
+        $copy->status = 'draft';
+        $copy->tanggal_mulai = $jobfair->tanggal_mulai?->addYear() ?? now()->addMonth();
+        $copy->tanggal_selesai = $jobfair->tanggal_selesai?->addYear();
+        $copy->dibuat_oleh = Auth::id();
+        $copy->save();
+        ActivityLog::record('jobfair_salin', 'Job fair disalin: '.$copy->nama, $copy);
+
+        return redirect()->route('admin.jobfair.edit', $copy)->with('success', 'Event job fair disalin sebagai draft. Sesuaikan tanggal dan buka pendaftaran.');
+    }
+
+    public function registerSelf(JobFair $jobfair)
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 403);
+        abort_unless(in_array($jobfair->status, ['dibuka']), 403, 'Pendaftaran job fair tidak dibuka.');
+        $p = JobFairParticipant::firstOrCreate(
+            ['job_fair_id' => $jobfair->id, 'alumni_id' => $alumni->id],
+            ['token' => JobFairParticipant::generateToken(), 'registered_at' => now(), 'status' => 'terdaftar']
+        );
+
+        return back()->with('success', $p->wasRecentlyCreated ? 'Berhasil mendaftar job fair. Tunjukkan tiket QR saat check-in.' : 'Anda sudah terdaftar.');
+    }
+
+    public function registerCompany(Request $request, JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403, 'Hanya akun perusahaan yang dapat mendaftar stan.');
+        abort_unless($perusahaan->status_verifikasi === 'disetujui', 403, 'Perusahaan Anda harus terverifikasi terlebih dahulu.');
+        abort_unless($jobfair->status === 'dibuka', 403, 'Pendaftaran job fair tidak dibuka.');
+
+        $data = $request->validate([
+            'posisi_dibuka' => ['required', 'string', 'max:255'],
+            'kebutuhan_stan' => ['nullable', 'string', 'max:255'],
+            'butuh_ruang_interview' => ['nullable', 'boolean'],
+        ]);
+
+        $butuhInterview = $request->boolean('butuh_ruang_interview');
+
+        $company = JobFairCompany::updateOrCreate(
+            ['job_fair_id' => $jobfair->id, 'perusahaan_id' => $perusahaan->id],
+            [
+                'posisi_dibuka' => $data['posisi_dibuka'],
+                'kebutuhan_stan' => ($data['kebutuhan_stan'] ?? null) ?: 'Standar (1 meja, 2 kursi)',
+                'butuh_ruang_interview' => $butuhInterview,
+                'status' => 'terdaftar',
+            ]
+        );
+
+        $interviewNote = $butuhInterview ? ' serta ruangan Walk-In Interview' : '';
+        $this->notifyBkkStaff(
+            'Pendaftaran Tenant Job Fair',
+            "{$perusahaan->nama_perusahaan} mendaftar di {$jobfair->nama}. Silakan tentukan nomor tenant/ruangan{$interviewNote}.",
+            route('admin.jobfair.show', $jobfair)
+        );
+
+        ActivityLog::record('jobfair_perusahaan', "{$perusahaan->nama_perusahaan} mendaftar ke {$jobfair->nama}".($butuhInterview ? ' (dengan ruang interview).' : '.'), $company);
+
+        return back()->with('success', 'Pendaftaran perusahaan ke Job Fair berhasil dikirim. Notifikasi telah dikirim ke tim BKK untuk penentuan tenant/ruangan.');
+    }
+
+    public function toggleCompanyInterview(JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403, 'Hanya akun perusahaan yang dapat mengakses.');
+
+        $company = JobFairCompany::where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail();
+
+        if (! $company->butuh_ruang_interview) {
+            $company->update(['butuh_ruang_interview' => true]);
+            $this->notifyBkkStaff(
+                'Permintaan Ruang Walk-In Interview',
+                "{$perusahaan->nama_perusahaan} mengajukan ruangan Walk-In Interview pada {$jobfair->nama}. Silakan atur ruangan & cetak tanda ruangan.",
+                route('admin.jobfair.show', $jobfair)
+            );
+            ActivityLog::record('jobfair_interview_request', "{$perusahaan->nama_perusahaan} mengajukan ruang interview di {$jobfair->nama}.", $company);
+        }
+
+        return back()->with('success', 'Permintaan ruangan Walk-In Interview telah dikirim ke tim BKK.');
+    }
+
+    public function updateCompanyBooth(Request $request, JobFairCompany $company)
+    {
+        $this->manage();
+        $data = $request->validate([
+            'booth_kode' => ['nullable', 'string', 'max:60'],
+            'ruang_interview' => ['nullable', 'string', 'max:60'],
+            'butuh_ruang_interview' => ['nullable', 'boolean'],
+            'status' => ['required', 'in:terdaftar,disetujui,batal'],
+        ]);
+
+        $ruangInterview = isset($data['ruang_interview']) ? trim($data['ruang_interview']) : null;
+        $butuhInterview = $request->has('butuh_ruang_interview')
+            ? $request->boolean('butuh_ruang_interview')
+            : ($company->butuh_ruang_interview || filled($ruangInterview));
+
+        $company->update([
+            'booth_kode' => isset($data['booth_kode']) ? trim($data['booth_kode']) : null,
+            'ruang_interview' => $ruangInterview ?: null,
+            'butuh_ruang_interview' => $butuhInterview,
+            'status' => $data['status'],
+        ]);
+
+        $company->load(['jobFair', 'perusahaan.user']);
+        if ($company->perusahaan?->user) {
+            $parts = [];
+            if ($company->booth_kode) {
+                $parts[] = "Tenant/Ruangan: {$company->booth_kode}";
+            }
+            if ($company->ruang_interview) {
+                $parts[] = "Ruang Interview: {$company->ruang_interview}";
+            }
+            $detail = empty($parts) ? 'Status: '.ucfirst($company->status) : implode(' | ', $parts);
+            $company->perusahaan->user->notify(new BkkNotification(
+                'Penempatan Job Fair Diperbarui',
+                "Penempatan Anda di {$company->jobFair->nama} telah diperbarui ({$detail}).",
+                route('jobfair.publik'),
+                'jobfair'
+            ));
+        }
+
+        ActivityLog::record('jobfair_tenant_update', "Penempatan {$company->perusahaan?->nama_perusahaan} di {$company->jobFair?->nama} diperbarui (Tenant: ".($company->booth_kode ?: '-').").", $company);
+
+        return back()->with('success', 'Penempatan tenant dan ruangan perusahaan berhasil disimpan.');
+    }
+
+    public function printTenantSign(JobFairCompany $company)
+    {
+        $this->manage();
+        $company->load(['jobFair', 'perusahaan']);
+
+        return view('admin.jobfair.print-sign', [
+            'company' => $company,
+            'event' => $company->jobFair,
+            'perusahaan' => $company->perusahaan,
+            'mode' => 'tenant',
+        ]);
+    }
+
+    public function printInterviewSign(JobFairCompany $company)
+    {
+        $this->manage();
+        $company->load(['jobFair', 'perusahaan']);
+
+        return view('admin.jobfair.print-sign', [
+            'company' => $company,
+            'event' => $company->jobFair,
+            'perusahaan' => $company->perusahaan,
+            'mode' => 'interview',
+        ]);
+    }
+
+    private function notifyBkkStaff(string $title, string $message, string $url): void
+    {
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['admin', 'staff_bkk']))
+            ->get()
+            ->each(fn (User $u) => $u->notify(new BkkNotification($title, $message, $url, 'jobfair')));
+    }
+
+    public function myTicket(JobFair $jobfair)
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 404);
+        $p = JobFairParticipant::where('job_fair_id', $jobfair->id)->where('alumni_id', $alumni->id)->with(['jobFair', 'alumni.user'])->firstOrFail();
+
+        return view('alumni.jobfair-ticket', ['participant' => $p, 'event' => $jobfair]);
+    }
+
+    public function scanPage(JobFair $jobfair)
+    {
+        $this->manage();
+        $jobfair->loadCount([
+            'participants',
+            'participants as hadir_count' => fn ($q) => $q->where('status', 'hadir'),
+        ]);
+        $recentCheckins = $jobfair->participants()
+            ->with(['alumni.user', 'alumni.jurusan'])
+            ->whereNotNull('checked_in_at')
+            ->latest('checked_in_at')
+            ->take(10)
+            ->get();
+
+        return view('admin.jobfair.scan', [
+            'event' => $jobfair,
+            'recentCheckins' => $recentCheckins,
+        ]);
+    }
+
+    public function scanSubmit(Request $request, JobFair $jobfair)
+    {
+        $this->manage();
+        $data = $request->validate([
+            'qr_input' => ['required', 'string', 'max:500'],
+        ]);
+
+        $raw = trim($data['qr_input']);
+        // Support scanning full check-in URL (.../checkin/TOKEN) or raw 12-char token
+        if (preg_match('~/checkin/([A-Za-z0-9]+)~', $raw, $m)) {
+            $token = strtoupper($m[1]);
+        } else {
+            $token = strtoupper(preg_replace('/\s+/', '', $raw));
+        }
+
+        $participant = JobFairParticipant::where('token', $token)
+            ->where('job_fair_id', $jobfair->id)
+            ->with(['alumni.user', 'alumni.jurusan'])
+            ->first();
+
+        if (! $participant) {
+            return back()->withErrors([
+                'qr_input' => "Tiket dengan kode \"{$token}\" tidak ditemukan pada event {$jobfair->nama}.",
+            ])->withInput();
+        }
+
+        $nama = $participant->nama_peserta;
+        if ($participant->checked_in_at) {
+            return back()->with('warning', "{$nama} ({$participant->kategori_label} · {$token}) sudah check-in sebelumnya pada {$participant->checked_in_at->format('d/m/Y H:i')}.");
+        }
+
+        $participant->update([
+            'status' => 'hadir',
+            'checked_in_at' => now(),
+            'checked_in_by' => Auth::id(),
+        ]);
+        ActivityLog::record('jobfair_checkin', "Check-in job fair ({$jobfair->nama} - {$participant->kategori_label}): {$nama}", $participant);
+
+        return back()->with('success', "Check-in berhasil! {$nama} ({$participant->kategori_label} · {$token}) tercatat HADIR.");
+    }
+
+    public function checkinForm(string $token)
+    {
+        $this->manage();
+        $p = JobFairParticipant::where('token', $token)->with(['jobFair', 'alumni.user', 'alumni.jurusan'])->firstOrFail();
+
+        return view('admin.jobfair.checkin', ['participant' => $p, 'event' => $p->jobFair]);
+    }
+
+    public function checkinConfirm(string $token)
+    {
+        $this->manage();
+        $p = JobFairParticipant::with(['alumni.user'])->where('token', $token)->firstOrFail();
+        if (! $p->checked_in_at) {
+            $p->update(['status' => 'hadir', 'checked_in_at' => now(), 'checked_in_by' => Auth::id()]);
+            ActivityLog::record('jobfair_checkin', 'Check-in job fair: '.$p->nama_peserta, $p);
+        }
+
+        return redirect()->route('admin.jobfair.checkin', $token)->with('success', 'Check-in berhasil.');
+    }
+
+    public function exportAttendance(Request $request, JobFair $jobfair)
+    {
+        $this->admin();
+        $jobfair->load(['participants.alumni.user', 'participants.alumni.jurusan', 'participants.checkedInBy']);
+        $kategori = $request->query('kategori');
+        $participants = $jobfair->participants
+            ->when(in_array($kategori, ['alumni', 'umum'], true), function ($col) use ($kategori) {
+                return $col->filter(fn (JobFairParticipant $p) => $kategori === 'umum' ? $p->is_umum : ! $p->is_umum);
+            })
+            ->sortByDesc('checked_in_at')
+            ->values();
+        $format = $request->query('format', 'csv');
+        $base = 'presensi-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $jobfair->nama).($kategori ? '-'.$kategori : '').'-'.now()->format('Ymd');
+
+        if ($format === 'pdf') {
+            $pdf = Pdf::loadView('admin.jobfair.attendance-pdf', [
+                'event' => $jobfair,
+                'participants' => $participants,
+            ])->setPaper('a4', 'portrait');
+
+            return $pdf->download($base.'.pdf');
+        }
+
+        if ($format === 'xls') {
+            return response()->streamDownload(function () use ($jobfair, $participants) {
+                echo "\xEF\xBB\xBF<html><head><meta charset='UTF-8'></head><body>";
+                echo '<h3>Presensi Job Fair: '.e($jobfair->nama).'</h3>';
+                echo '<table border="1"><thead><tr><th>No</th><th>Kategori</th><th>Nama</th><th>NISN / NIK</th><th>No. HP</th><th>Jurusan / Pendidikan</th><th>Kode Tiket</th><th>Status</th><th>Waktu Check-in</th><th>Petugas</th><th>Catatan</th></tr></thead><tbody>';
+                foreach ($participants as $idx => $p) {
+                    echo '<tr>';
+                    echo '<td>'.($idx + 1).'</td>';
+                    echo '<td>'.e($p->kategori_label).'</td>';
+                    echo '<td>'.e($p->nama_peserta).'</td>';
+                    echo '<td>'.e($p->identitas_utama).'</td>';
+                    echo '<td>'.e($p->phone_peserta ?? '-').'</td>';
+                    echo '<td>'.e($p->latar_label).'</td>';
+                    echo '<td>'.e($p->token).'</td>';
+                    echo '<td>'.e(ucfirst($p->status)).'</td>';
+                    echo '<td>'.e(optional($p->checked_in_at)->format('d/m/Y H:i:s') ?? '-').'</td>';
+                    echo '<td>'.e($p->checkedInBy->name ?? '-').'</td>';
+                    echo '<td>'.e($p->catatan ?? '').'</td>';
+                    echo '</tr>';
+                }
+                echo '</tbody></table></body></html>';
+            }, $base.'.xls', ['Content-Type' => 'application/vnd.ms-excel; charset=UTF-8']);
+        }
+
+        return response()->streamDownload(function () use ($participants) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+            fputcsv($out, ['no', 'kategori', 'nama', 'email', 'no_hp', 'nisn_atau_nik', 'jurusan_atau_pendidikan', 'kode_tiket', 'status', 'waktu_checkin', 'petugas', 'catatan']);
+            foreach ($participants as $idx => $p) {
+                fputcsv($out, [
+                    $idx + 1,
+                    $p->kategori_label,
+                    $p->nama_peserta,
+                    $p->email_peserta ?? '',
+                    $p->phone_peserta ?? '',
+                    $p->identitas_utama,
+                    $p->latar_label,
+                    $p->token,
+                    $p->status,
+                    optional($p->checked_in_at)->format('Y-m-d H:i:s') ?? '',
+                    $p->checkedInBy->name ?? '',
+                    $p->catatan ?? '',
+                ]);
+            }
+            fclose($out);
+        }, $base.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function updateAttendance(Request $request, JobFairParticipant $participant)
+    {
+        $this->manage();
+        $data = $request->validate([
+            'status' => ['required', 'in:terdaftar,hadir,batal'],
+            'checked_in_at' => ['nullable', 'date'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $checkedInAt = $participant->checked_in_at;
+        $checkedInBy = $participant->checked_in_by;
+        if ($data['status'] === 'hadir') {
+            $checkedInAt = ! empty($data['checked_in_at']) ? $data['checked_in_at'] : ($checkedInAt ?? now());
+            $checkedInBy = $checkedInBy ?? Auth::id();
+        } else {
+            $checkedInAt = null;
+            $checkedInBy = null;
+        }
+
+        $participant->update([
+            'status' => $data['status'],
+            'checked_in_at' => $checkedInAt,
+            'checked_in_by' => $checkedInBy,
+            'catatan' => $data['catatan'] ?? null,
+        ]);
+
+        $nama = $participant->nama_peserta ?: $participant->token;
+        ActivityLog::record('jobfair_presensi_update', "Presensi {$nama} diperbarui menjadi {$data['status']}.", $participant);
+
+        return back()->with('success', "Data presensi {$nama} berhasil diperbarui.");
+    }
+
+    public function destroyAttendance(JobFairParticipant $participant)
+    {
+        $this->manage();
+        $nama = $participant->nama_peserta ?: $participant->token;
+        ActivityLog::record('jobfair_presensi_hapus', "Data presensi peserta {$nama} ({$participant->token}) dihapus.");
+        if ($participant->umum_cv_path && Storage::disk('local')->exists($participant->umum_cv_path)) {
+            Storage::disk('local')->delete($participant->umum_cv_path);
+        }
+        $participant->delete();
+
+        return back()->with('success', "Data presensi {$nama} berhasil dihapus.");
+    }
+
+    public function registerPublic(Request $request, JobFair $jobfair)
+    {
+        abort_unless($jobfair->status === 'dibuka' && $jobfair->terbuka_untuk_umum, 403, 'Event job fair ini belum dibuka untuk peserta umum.');
+
+        $result = $this->createOrFindPublicParticipant($request, $jobfair, false);
+        $participant = $result['participant'];
+        $msg = $result['was_existing']
+            ? 'Data pendaftaran Anda sudah tercatat sebelumnya. Berikut Tiket QR & Portal Stan Job Fair Anda.'
+            : 'Pendaftaran peserta umum berhasil! Simpan Tiket QR ini untuk check-in gerbang, melamar stan, dan memantau antrean Walk-In Interview.';
+
+        return redirect()->route('jobfair.public.ticket', $participant->token)->with('success', $msg);
+    }
+
+    public function adminRegisterPublic(Request $request, JobFair $jobfair)
+    {
+        $this->manage();
+        abort_unless($jobfair->terbuka_untuk_umum, 403, 'Aktifkan opsi "Terbuka untuk Umum" pada event terlebih dahulu.');
+
+        $result = $this->createOrFindPublicParticipant($request, $jobfair, $request->boolean('langsung_hadir'));
+        $participant = $result['participant'];
+        $ticketUrl = route('jobfair.public.ticket', $participant->token);
+
+        return back()->with('success', "Peserta umum {$participant->nama_peserta} terdaftar (Kode Tiket: {$participant->token}). Tautan tiket: {$ticketUrl}");
+    }
+
+    public function lookupPublicTicket(Request $request)
+    {
+        $data = $request->validate([
+            'kode_atau_hp' => ['required', 'string', 'max:100'],
+        ]);
+
+        $q = trim($data['kode_atau_hp']);
+        $tokenCandidate = strtoupper(preg_replace('/\s+/', '', $q));
+        if (preg_match('~tiket/([A-Za-z0-9]+)~', $q, $m)) {
+            $tokenCandidate = strtoupper($m[1]);
+        }
+
+        $participant = JobFairParticipant::where('tipe_peserta', 'umum')
+            ->where(function ($query) use ($tokenCandidate, $q) {
+                $query->where('token', $tokenCandidate)
+                    ->orWhere('umum_phone', $q)
+                    ->orWhere('umum_nik', $q);
+            })
+            ->latest()
+            ->first();
+
+        if (! $participant) {
+            return back()->withErrors(['kode_atau_hp' => 'Tiket peserta umum tidak ditemukan. Pastikan kode tiket 12 karakter atau nomor HP/NIK sudah sesuai.'])->withInput();
+        }
+
+        return redirect()->route('jobfair.public.ticket', $participant->token);
+    }
+
+    public function publicTicket(string $token)
+    {
+        $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
+            ->where('tipe_peserta', 'umum')
+            ->with([
+                'jobFair.companies.perusahaan',
+                'jobFair.companies.applications',
+                'applications.company.perusahaan',
+            ])
+            ->firstOrFail();
+
+        $event = $participant->jobFair;
+        $applications = $this->enrichWalkInQueueStats($participant->applications->sortByDesc('updated_at')->values());
+        $companies = $event->companies->where('status', '!=', 'batal')->values();
+
+        return view('pages.jobfair-public-ticket', compact('participant', 'event', 'applications', 'companies'));
+    }
+
+    public function publicPreApplyBooth(Request $request, string $token, JobFairCompany $company)
+    {
+        $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
+            ->where('tipe_peserta', 'umum')
+            ->firstOrFail();
+
+        $company->load(['jobFair', 'perusahaan.user']);
+        abort_unless($company->job_fair_id === $participant->job_fair_id, 403);
+        abort_unless($company->jobFair && $company->jobFair->status === 'dibuka' && $company->jobFair->terbuka_untuk_umum && $company->status !== 'batal', 403, 'Stan tidak menerima pendaftaran umum.');
+
+        $data = $request->validate([
+            'posisi_dilamar' => ['nullable', 'string', 'max:255'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $result = $this->recordBoothEntryForParticipant($company, $participant, 'pre_apply', $data['posisi_dilamar'] ?? null, $data['catatan'] ?? null);
+        $app = $result['app'];
+
+        $msg = $company->butuh_ruang_interview
+            ? "Pre-apply berhasil & terdaftar di antrean Walk-In Interview (#{$app->nomor_antrean})."
+            : "Pre-apply berhasil dikirim (#{$app->nomor_antrean}). Menunggu seleksi berkas dari stan.";
+
+        return back()->with('success', $msg);
+    }
+
+    public function publicScanBooth(Request $request, string $token)
+    {
+        $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
+            ->where('tipe_peserta', 'umum')
+            ->with('jobFair')
+            ->firstOrFail();
+
+        $data = $request->validate(['qr_input' => ['required', 'string', 'max:500']]);
+        $company = $this->resolveCompanyFromQr($data['qr_input'], $participant->job_fair_id);
+
+        if (! $company) {
+            return back()->withErrors(['qr_input' => "Barcode / kode stan \"{$data['qr_input']}\" tidak ditemukan pada event {$participant->jobFair->nama}."])->withInput();
+        }
+
+        $result = $this->recordBoothEntryForParticipant($company, $participant, 'public_scan');
+        $app = $result['app'];
+        $companyName = $company->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra';
+
+        if ($result['is_walk_in']) {
+            return back()->with('success', "Scan stan {$companyName} berhasil! Anda masuk antrean Walk-In Interview #{$app->nomor_antrean}.");
+        }
+
+        return back()->with('success', "Scan stan {$companyName} berhasil! Lamaran Anda tercatat (#{$app->nomor_antrean}) untuk seleksi berkas.");
+    }
+
+    public function publicTicketCvDownload(string $token)
+    {
+        $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
+            ->where('tipe_peserta', 'umum')
+            ->firstOrFail();
+
+        return $this->servePublicCvFile($participant);
+    }
+
+    public function adminPublicCvDownload(JobFairParticipant $participant)
+    {
+        $this->admin();
+
+        return $this->servePublicCvFile($participant);
+    }
+
+    public function publicList()
+    {
+        $events = JobFair::with(['participants.alumni.user', 'companies.perusahaan', 'companies.applications'])
+            ->whereIn('status', ['dibuka', 'ditutup', 'selesai'])
+            ->latest('tanggal_mulai')
+            ->get();
+
+        return view('pages.jobfair', compact('events'));
+    }
+
+    public function preApplyBooth(Request $request, JobFairCompany $company)
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 403, 'Hanya akun alumni yang dapat pre-apply CV ke stan.');
+        $company->load(['jobFair', 'perusahaan.user']);
+        abort_unless($company->jobFair && $company->jobFair->status === 'dibuka' && $company->status !== 'batal', 403, 'Stan tidak menerima pendaftaran.');
+
+        $data = $request->validate([
+            'posisi_dilamar' => ['nullable', 'string', 'max:255'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        // Pastikan alumni juga mendapat tiket QR Job Fair otomatis
+        JobFairParticipant::firstOrCreate(
+            ['job_fair_id' => $company->job_fair_id, 'alumni_id' => $alumni->id],
+            ['token' => JobFairParticipant::generateToken(), 'registered_at' => now(), 'status' => 'terdaftar']
+        );
+
+        $entry = $this->recordBoothEntry($company, $alumni, 'pre_apply', $data['posisi_dilamar'] ?? null, $data['catatan'] ?? null);
+        $app = $entry['app'];
+
+        $targetMsg = $company->butuh_ruang_interview
+            ? "Pre-apply berhasil & Anda terdaftar di Walk-In Interview (#{$app->nomor_antrean})."
+            : "Pre-apply & lamaran CV berhasil dikirim (#{$app->nomor_antrean}). Menunggu seleksi berkas.";
+
+        return back()->with('success', $targetMsg);
+    }
+
+    public function alumniWalkInIndex()
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 403, 'Hanya akun alumni/siswa yang dapat mengakses menu Walk-In Interview.');
+
+        $applications = $this->enrichWalkInQueueStats(
+            JobFairApplication::with(['jobFair', 'company.perusahaan', 'lamaran'])
+                ->where('alumni_id', $alumni->id)
+                ->latest('updated_at')
+                ->get()
+        );
+
+        $openWalkInCompanies = JobFairCompany::with(['jobFair', 'perusahaan'])
+            ->whereHas('jobFair', fn ($q) => $q->where('status', 'dibuka'))
+            ->where('status', '!=', 'batal')
+            ->get();
+
+        return view('alumni.walk-in-interview', compact('alumni', 'applications', 'openWalkInCompanies'));
+    }
+
+    public function alumniScanBooth(Request $request)
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 403, 'Hanya akun alumni/siswa yang dapat memindai barcode stan.');
+
+        $data = $request->validate([
+            'qr_input' => ['required', 'string', 'max:500'],
+        ]);
+
+        $raw = trim($data['qr_input']);
+        $company = $this->resolveCompanyFromQr($raw);
+
+        if (! $company) {
+            return back()->withErrors(['qr_input' => "Barcode / kode stan \"{$raw}\" tidak ditemukan pada Job Fair yang sedang dibuka."])->withInput();
+        }
+
+        $result = $this->recordBoothEntry($company, $alumni, 'alumni_scan');
+        $app = $result['app'];
+        $companyName = $company->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra';
+
+        if ($result['is_walk_in']) {
+            return redirect()
+                ->route('alumni.walk-in-interview')
+                ->with('success', "Scan stan {$companyName} berhasil! Lamaran Anda otomatis tercatat dan Anda masuk antrean Walk-In Interview #{$app->nomor_antrean}.");
+        }
+
+        return redirect()
+            ->route('alumni.lamaran')
+            ->with('success', "Scan stan {$companyName} berhasil! Lamaran Anda otomatis dikirim. Menunggu hasil seleksi berkas dari perusahaan.");
+    }
+
+    public function companyBoothList()
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $registrations = JobFairCompany::with(['jobFair'])
+            ->withCount([
+                'applications',
+                'applications as queue_count' => fn ($q) => $q->whereIn('status', ['antre_interview', 'sedang_interview']),
+            ])
+            ->where('perusahaan_id', $perusahaan->id)
+            ->latest()
+            ->get();
+
+        $openEvents = JobFair::where('status', 'dibuka')
+            ->whereNotIn('id', $registrations->pluck('job_fair_id'))
+            ->latest('tanggal_mulai')
+            ->get();
+
+        return view('perusahaan.jobfair-index', compact('perusahaan', 'registrations', 'openEvents'));
+    }
+
+    public function companyBoothShow(JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $company = JobFairCompany::where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail();
+
+        $company->ensureQrToken();
+
+        $applications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'alumni.sertifikats', 'participant', 'lamaran'])
+            ->where('job_fair_company_id', $company->id)
+            ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+            ->latest()
+            ->get();
+
+        $currentInterview = $applications->firstWhere('status', 'sedang_interview');
+        $queueStats = [
+            'menunggu' => $applications->where('status', 'menunggu')->count(),
+            'antre' => $applications->where('status', 'antre_interview')->count(),
+            'sedang' => $applications->where('status', 'sedang_interview')->count(),
+            'selesai' => $applications->where('status', 'selesai')->count(),
+            'total' => $applications->count(),
+        ];
+
+        return view('perusahaan.jobfair-stan', compact('perusahaan', 'jobfair', 'company', 'applications', 'currentInterview', 'queueStats'));
+    }
+
+    public function companyBoothScan(Request $request, JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $company = JobFairCompany::with(['jobFair', 'perusahaan'])
+            ->where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail();
+
+        $data = $request->validate(['qr_input' => ['required', 'string', 'max:500']]);
+        $raw = trim($data['qr_input']);
+        if (preg_match('~/checkin/([A-Za-z0-9]+)~', $raw, $m)) {
+            $token = strtoupper($m[1]);
+        } else {
+            $token = strtoupper(preg_replace('/\s+/', '', $raw));
+        }
+
+        $participant = JobFairParticipant::where('token', $token)
+            ->where('job_fair_id', $jobfair->id)
+            ->with(['alumni.user'])
+            ->first();
+
+        if (! $participant || (! $participant->alumni && ! $participant->is_umum)) {
+            return back()->withErrors(['qr_input' => "Tiket dengan kode \"{$token}\" tidak terdaftar pada event {$jobfair->nama}."]);
+        }
+
+        $result = $participant->alumni
+            ? $this->recordBoothEntry($company, $participant->alumni, 'booth_scan')
+            : $this->recordBoothEntryForParticipant($company, $participant, 'booth_scan');
+        $app = $result['app'];
+        $nama = $participant->nama_peserta;
+
+        if ($result['is_walk_in']) {
+            return back()->with('success', "Scan Stan Berhasil! {$nama} ({$participant->kategori_label}) otomatis melamar & masuk Antrean Walk-In Interview #{$app->nomor_antrean}.");
+        }
+
+        return back()->with('success', "Scan Stan Berhasil! {$nama} ({$participant->kategori_label}) tercatat melamar di stan Anda (#{$app->nomor_antrean}) untuk seleksi berkas.");
+    }
+
+    public function companyBoothCallNext(JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $company = JobFairCompany::with(['jobFair', 'perusahaan'])
+            ->where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail();
+
+        JobFairApplication::where('job_fair_company_id', $company->id)
+            ->where('status', 'sedang_interview')
+            ->update(['status' => 'selesai']);
+
+        $next = JobFairApplication::with(['alumni.user', 'participant', 'lamaran'])
+            ->where('job_fair_company_id', $company->id)
+            ->where('status', 'antre_interview')
+            ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+            ->orderBy('id')
+            ->first();
+
+        if (! $next) {
+            return back()->with('warning', 'Tidak ada peserta berstatus Antre Interview untuk dipanggil.');
+        }
+
+        $next->update(['status' => 'sedang_interview']);
+        $this->syncBoothLamaranStatus($next, 'wawancara');
+
+        $ruang = $company->ruang_interview ? " di {$company->ruang_interview}" : '';
+        if ($next->alumni?->user) {
+            $next->alumni->user->notify(new BkkNotification(
+                'Giliran Walk-In Interview Sekarang!',
+                "Antrean Anda (#{$next->nomor_antrean}) dipanggil sekarang oleh {$perusahaan->nama_perusahaan}{$ruang}.",
+                route('alumni.walk-in-interview'),
+                'success'
+            ));
+        }
+
+        $this->notifyUpcomingWalkInQueue($company);
+
+        $nama = $next->nama_pelamar;
+        return back()->with('success', "Memanggil antrean #{$next->nomor_antrean} ({$nama}) ke Sedang Interview.");
+    }
+
+    public function companyBoothPassStage(Request $request, JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company.jobFair', 'company.perusahaan', 'alumni.user', 'participant', 'lamaran']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        $data = $request->validate([
+            'action' => ['required', 'in:tes,walk_in,ditolak'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $company = $application->company;
+        $nama = $application->nama_pelamar;
+
+        if ($data['action'] === 'walk_in') {
+            if (! $application->nomor_antrean) {
+                $application->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
+            }
+            $application->status = 'antre_interview';
+            if (! empty($data['catatan'])) {
+                $application->catatan = $data['catatan'];
+            }
+            $application->save();
+            $this->syncBoothLamaranStatus($application, 'wawancara');
+
+            if ($application->alumni?->user) {
+                $ruang = $company->ruang_interview ? " ({$company->ruang_interview})" : '';
+                $application->alumni->user->notify(new BkkNotification(
+                    'Masuk Antrean Walk-In Interview',
+                    "Berkas Anda diloloskan {$perusahaan->nama_perusahaan}! Nomor antrean Walk-In Interview Anda: #{$application->nomor_antrean}{$ruang}.",
+                    route('alumni.walk-in-interview'),
+                    'info'
+                ));
+            }
+
+            $this->notifyUpcomingWalkInQueue($company);
+            return back()->with('success', "{$nama} diloloskan ke Antrean Walk-In Interview (#{$application->nomor_antrean}).");
+        }
+
+        if ($data['action'] === 'tes') {
+            $application->update([
+                'status' => 'selesai',
+                'catatan' => $data['catatan'] ?? 'Lolos berkas stan, lanjut tahap Tes.',
+            ]);
+            $this->syncBoothLamaranStatus($application, 'tes');
+
+            if ($application->alumni?->user) {
+                $application->alumni->user->notify(new BkkNotification(
+                    'Lolos Seleksi Berkas Stan Job Fair',
+                    "Selamat! {$perusahaan->nama_perusahaan} meloloskan berkas Anda dari {$company->jobFair->nama} ke tahap Tes berikutnya.",
+                    route('alumni.lamaran'),
+                    'success'
+                ));
+            }
+
+            return back()->with('success', "{$nama} diloloskan ke tahap Tes.");
+        }
+
+        $application->update([
+            'status' => 'ditolak',
+            'catatan' => $data['catatan'] ?? $application->catatan,
+        ]);
+        $this->syncBoothLamaranStatus($application, 'ditolak');
+
+        if ($application->alumni?->user) {
+            $application->alumni->user->notify(new BkkNotification(
+                'Hasil Seleksi Stan Job Fair',
+                "Terima kasih telah melamar di stan {$perusahaan->nama_perusahaan}. Untuk saat ini berkas Anda belum dapat melanjutkan ke tahap berikutnya.",
+                route('alumni.lamaran'),
+                'warning'
+            ));
+        }
+
+        return back()->with('success', "Status {$nama} diperbarui menjadi Ditolak.");
+    }
+
+    public function companyBoothUpdateStatus(Request $request, JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company.jobFair', 'company.perusahaan', 'alumni.user', 'lamaran']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        $data = $request->validate([
+            'status' => ['required', 'in:menunggu,antre_interview,sedang_interview,selesai,ditolak'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $application->update([
+            'status' => $data['status'],
+            'catatan' => $data['catatan'] ?? $application->catatan,
+        ]);
+
+        if (in_array($data['status'], ['antre_interview', 'sedang_interview'], true)) {
+            $this->syncBoothLamaranStatus($application, 'wawancara');
+        } elseif ($data['status'] === 'ditolak') {
+            $this->syncBoothLamaranStatus($application, 'ditolak');
+        }
+
+        $notifUrl = in_array($data['status'], ['antre_interview', 'sedang_interview'], true)
+            ? route('alumni.walk-in-interview')
+            : route('alumni.lamaran');
+
+        if ($application->alumni?->user) {
+            $application->alumni->user->notify(new BkkNotification(
+                'Update Antrean Stan Job Fair',
+                "{$perusahaan->nama_perusahaan} memperbarui status stan Anda pada {$application->company->jobFair->nama}: {$application->status_label}.",
+                $notifUrl,
+                'jobfair'
+            ));
+        }
+
+        if ($application->company) {
+            $this->notifyUpcomingWalkInQueue($application->company);
+        }
+
+        return back()->with('success', "Status peserta antrean #{$application->nomor_antrean} diperbarui menjadi {$application->status_label}.");
+    }
+
+    public function companyBoothApplicantCv(Request $request, JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company.jobFair', 'alumni.user', 'alumni.jurusan', 'alumni.sertifikats', 'participant']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        if ($application->is_umum) {
+            $participant = $application->participant;
+            if ($request->boolean('inline_cv') && $participant?->umum_cv_path) {
+                return $this->servePublicCvFile($participant, true);
+            }
+
+            return view('perusahaan.jobfair-stan-umum', compact('application', 'participant'));
+        }
+
+        $alumni = $application->alumni;
+        $selectedSertifikats = $alumni->sertifikats;
+        $template = $request->query('template') === 'deskriptif' ? 'deskriptif' : 'profesional';
+
+        return view('perusahaan.jobfair-stan-cv', compact('application', 'alumni', 'selectedSertifikats', 'template'));
+    }
+
+    public function companyBoothApplicantCvDownload(Request $request, JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company.jobFair', 'alumni.user', 'alumni.jurusan', 'alumni.sertifikats', 'participant']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        if ($application->is_umum) {
+            $participant = $application->participant;
+            if ($participant?->umum_cv_path && Storage::disk('local')->exists($participant->umum_cv_path)) {
+                return $this->servePublicCvFile($participant);
+            }
+            $safeName = preg_replace('/[^A-Za-z0-9\-]/', '-', Str::ascii($participant?->nama_peserta ?? 'Peserta-Umum'));
+
+            return Pdf::loadView('perusahaan.jobfair-stan-umum-pdf', compact('application', 'participant'))
+                ->setPaper('a4', 'portrait')
+                ->download("Profil-Umum-{$safeName}.pdf");
+        }
+
+        $alumni = $application->alumni;
+        $selectedSertifikats = $alumni->sertifikats;
+        $template = $request->query('template') === 'deskriptif' ? 'deskriptif' : 'profesional';
+        $safeName = preg_replace('/[^A-Za-z0-9\-]/', '-', \Illuminate\Support\Str::ascii($alumni->user->name ?? 'Pelamar'));
+
+        return Pdf::loadView('alumni.cv-pdf', compact('alumni', 'selectedSertifikats', 'template'))
+            ->setPaper('a4', 'portrait')
+            ->download("CV-{$safeName}-{$template}.pdf");
+    }
+
+    public function companyBoothExport(Request $request, JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $company = JobFairCompany::where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail();
+
+        $applications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'participant'])
+            ->where('job_fair_company_id', $company->id)
+            ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+            ->latest()
+            ->get();
+
+        $base = 'antrean-stan-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $jobfair->nama).'-'.now()->format('Ymd');
+        $columns = ['No. Antrean', 'Kategori', 'Nama', 'Email', 'Telepon', 'Jurusan / Pendidikan', 'Posisi Dilamar', 'Status', 'Waktu Scan Stan', 'Catatan'];
+
+        if ($request->query('format') === 'xls') {
+            return response()->streamDownload(function () use ($jobfair, $perusahaan, $applications, $columns) {
+                echo "\xEF\xBB\xBF<html><head><meta charset='UTF-8'></head><body>";
+                echo '<h3>Rekap Antrean Stan: '.e($perusahaan->nama_perusahaan).' &mdash; '.e($jobfair->nama).'</h3>';
+                echo '<table border="1"><thead><tr>';
+                foreach ($columns as $c) {
+                    echo '<th>'.e($c).'</th>';
+                }
+                echo '</tr></thead><tbody>';
+                foreach ($applications as $app) {
+                    echo '<tr>';
+                    foreach ([
+                        $app->nomor_antrean ? '#'.$app->nomor_antrean : '-',
+                        $app->kategori_label,
+                        $app->nama_pelamar,
+                        $app->email_pelamar ?? '-',
+                        $app->phone_pelamar ?? '-',
+                        $app->sub_judul_pelamar,
+                        $app->posisi_dilamar ?? '-',
+                        $app->status_label,
+                        optional($app->scanned_at)->format('d/m/Y H:i') ?? '-',
+                        $app->catatan ?? '',
+                    ] as $v) {
+                        echo '<td>'.e((string) $v).'</td>';
+                    }
+                    echo '</tr>';
+                }
+                echo '</tbody></table></body></html>';
+            }, "{$base}.xls", ['Content-Type' => 'application/vnd.ms-excel; charset=UTF-8']);
+        }
+
+        return response()->streamDownload(function () use ($applications, $columns) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+            fputcsv($out, $columns);
+            foreach ($applications as $app) {
+                fputcsv($out, [
+                    $app->nomor_antrean ? '#'.$app->nomor_antrean : '-',
+                    $app->kategori_label,
+                    $app->nama_pelamar,
+                    $app->email_pelamar ?? '-',
+                    $app->phone_pelamar ?? '-',
+                    $app->sub_judul_pelamar,
+                    $app->posisi_dilamar ?? '-',
+                    $app->status_label,
+                    optional($app->scanned_at)->format('d/m/Y H:i') ?? '-',
+                    $app->catatan ?? '',
+                ]);
+            }
+            fclose($out);
+        }, "{$base}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Record a booth pre-apply or QR scan for an Alumni, linking Lamaran & JobFairParticipant.
+     *
+     * @return array{app: JobFairApplication, lamaran: ?Lamaran, is_walk_in: bool}
+     */
+    private function recordBoothEntry(
+        JobFairCompany $company,
+        Alumni $alumni,
+        string $source = 'booth_scan',
+        ?string $customPosisi = null,
+        ?string $customCatatan = null
+    ): array {
+        $company->loadMissing(['jobFair', 'perusahaan.user']);
+        $alumni->loadMissing(['user', 'jurusan', 'sertifikats']);
+
+        $participant = JobFairParticipant::firstOrCreate(
+            ['job_fair_id' => $company->job_fair_id, 'alumni_id' => $alumni->id],
+            ['tipe_peserta' => 'alumni', 'token' => JobFairParticipant::generateToken(), 'registered_at' => now(), 'status' => 'terdaftar']
+        );
+
+        return $this->finalizeBoothEntry($company, $participant, $alumni, $source, $customPosisi, $customCatatan);
+    }
+
+    /**
+     * Record a booth pre-apply or QR scan for a general public participant (without Alumni/Tracer record).
+     *
+     * @return array{app: JobFairApplication, lamaran: null, is_walk_in: bool}
+     */
+    private function recordBoothEntryForParticipant(
+        JobFairCompany $company,
+        JobFairParticipant $participant,
+        string $source = 'booth_scan',
+        ?string $customPosisi = null,
+        ?string $customCatatan = null
+    ): array {
+        if ($participant->alumni_id && $participant->alumni) {
+            return $this->recordBoothEntry($company, $participant->alumni, $source, $customPosisi, $customCatatan);
+        }
+
+        $company->loadMissing(['jobFair', 'perusahaan.user']);
+
+        return $this->finalizeBoothEntry($company, $participant, null, $source, $customPosisi, $customCatatan);
+    }
+
+    private function finalizeBoothEntry(
+        JobFairCompany $company,
+        JobFairParticipant $participant,
+        ?Alumni $alumni,
+        string $source,
+        ?string $customPosisi,
+        ?string $customCatatan
+    ): array {
+        if ($source !== 'pre_apply' && ! $participant->checked_in_at) {
+            $participant->update([
+                'status' => 'hadir',
+                'checked_in_at' => now(),
+                'checked_in_by' => Auth::id(),
+            ]);
+        }
+
+        $isWalkIn = $source !== 'pre_apply' && (bool) $company->butuh_ruang_interview;
+        $targetLamaranStatus = $isWalkIn ? 'wawancara' : 'dikirim';
+        $lamaran = $alumni
+            ? $this->syncBoothLamaran($company, $alumni, $targetLamaranStatus, $customCatatan)
+            : null;
+
+        $app = $alumni
+            ? JobFairApplication::firstOrNew(['job_fair_company_id' => $company->id, 'alumni_id' => $alumni->id])
+            : JobFairApplication::firstOrNew(['job_fair_company_id' => $company->id, 'job_fair_participant_id' => $participant->id]);
+
+        if (! $app->exists) {
+            $app->job_fair_id = $company->job_fair_id;
+            $app->alumni_id = $alumni?->id;
+            $app->job_fair_participant_id = $participant->id;
+            $app->posisi_dilamar = trim((string) $customPosisi) ?: $company->posisi_dibuka;
+            $app->catatan = $customCatatan;
+            $app->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
+        } else {
+            if (! $app->job_fair_participant_id) {
+                $app->job_fair_participant_id = $participant->id;
+            }
+            if (! $app->nomor_antrean) {
+                $app->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
+            }
+        }
+
+        $app->lamaran_id = $lamaran?->id;
+
+        if ($source === 'pre_apply') {
+            if (! $app->exists) {
+                $app->status = 'menunggu';
+            }
+        } elseif ($isWalkIn) {
+            if (! in_array($app->status, ['sedang_interview', 'selesai'], true)) {
+                $app->status = 'antre_interview';
+            }
+            $app->scanned_at = $app->scanned_at ?? now();
+        } else {
+            if (! in_array($app->status, ['antre_interview', 'sedang_interview', 'selesai'], true)) {
+                $app->status = 'menunggu';
+            }
+            $app->scanned_at = $app->scanned_at ?? now();
+        }
+
+        $app->save();
+
+        $companyName = $company->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra';
+        $pelamarName = $participant->nama_peserta;
+        $kategoriSuffix = $participant->is_umum ? ' [Umum]' : '';
+
+        if ($company->perusahaan?->user) {
+            $company->perusahaan->user->notify(new BkkNotification(
+                $source === 'pre_apply' ? 'Pre-Apply CV Stan Job Fair' : 'Pelamar Baru Scan Stan Job Fair',
+                "{$pelamarName}{$kategoriSuffix} melamar di stan {$company->jobFair->nama} (Antrean #{$app->nomor_antrean}).",
+                route('perusahaan.jobfair.stan', $company->jobFair),
+                'jobfair'
+            ));
+        }
+
+        if ($alumni?->user && $source !== 'pre_apply') {
+            if ($isWalkIn) {
+                $ruang = $company->ruang_interview ? " ({$company->ruang_interview})" : '';
+                $alumni->user->notify(new BkkNotification(
+                    'Antrean Walk-In Interview Aktif',
+                    "Lamaran Anda ke {$companyName} tercatat dan Anda masuk antrean Walk-In Interview #{$app->nomor_antrean}{$ruang}.",
+                    route('alumni.walk-in-interview'),
+                    'jobfair'
+                ));
+            } else {
+                $alumni->user->notify(new BkkNotification(
+                    'Lamaran Terkirim via Stan Job Fair',
+                    "Lamaran Anda ke {$companyName} melalui stan {$company->jobFair->nama} berhasil dikirim. Menunggu seleksi berkas.",
+                    route('alumni.lamaran'),
+                    'info'
+                ));
+            }
+        }
+
+        ActivityLog::record(
+            $source === 'pre_apply' ? 'jobfair_preapply' : 'jobfair_stan_scan',
+            "{$pelamarName}{$kategoriSuffix} tercatat melamar di stan {$companyName} ({$company->jobFair->nama}).",
+            $app
+        );
+
+        if ($isWalkIn) {
+            $this->notifyUpcomingWalkInQueue($company);
+        }
+
+        return ['app' => $app, 'lamaran' => $lamaran, 'is_walk_in' => $isWalkIn];
+    }
+
+    /**
+     * @return array{participant: JobFairParticipant, was_existing: bool}
+     */
+    private function createOrFindPublicParticipant(Request $request, JobFair $jobfair, bool $checkInNow = false): array
+    {
+        $data = $request->validate([
+            'umum_nama' => ['required', 'string', 'max:150'],
+            'umum_nik' => ['nullable', 'string', 'max:30'],
+            'umum_phone' => ['required', 'string', 'max:30'],
+            'umum_email' => ['nullable', 'email', 'max:150'],
+            'umum_pendidikan' => ['required', 'string', 'max:100'],
+            'umum_asal_sekolah' => ['nullable', 'string', 'max:150'],
+            'umum_keahlian' => ['nullable', 'string', 'max:255'],
+            'umum_cv' => ['nullable', 'file', 'mimes:pdf', 'max:2048'],
+        ]);
+
+        $nik = trim((string) ($data['umum_nik'] ?? '')) ?: null;
+        $phone = trim($data['umum_phone']);
+
+        $existing = JobFairParticipant::where('job_fair_id', $jobfair->id)
+            ->where('tipe_peserta', 'umum')
+            ->where(function ($q) use ($nik, $phone) {
+                if ($nik) {
+                    $q->where('umum_nik', $nik)->orWhere('umum_phone', $phone);
+                } else {
+                    $q->where('umum_phone', $phone);
+                }
+            })
+            ->first();
+
+        $cvPath = $existing?->umum_cv_path;
+        if ($request->hasFile('umum_cv')) {
+            if ($cvPath && Storage::disk('local')->exists($cvPath)) {
+                Storage::disk('local')->delete($cvPath);
+            }
+            $cvPath = $request->file('umum_cv')->store('jobfair-umum-cv', 'local');
+        }
+
+        if ($existing) {
+            $existing->update([
+                'umum_nama' => $data['umum_nama'],
+                'umum_nik' => $nik ?? $existing->umum_nik,
+                'umum_email' => $data['umum_email'] ?? $existing->umum_email,
+                'umum_phone' => $phone,
+                'umum_pendidikan' => $data['umum_pendidikan'],
+                'umum_asal_sekolah' => $data['umum_asal_sekolah'] ?? $existing->umum_asal_sekolah,
+                'umum_keahlian' => $data['umum_keahlian'] ?? $existing->umum_keahlian,
+                'umum_cv_path' => $cvPath,
+                'status' => $checkInNow ? 'hadir' : $existing->status,
+                'checked_in_at' => $checkInNow ? ($existing->checked_in_at ?? now()) : $existing->checked_in_at,
+                'checked_in_by' => $checkInNow ? ($existing->checked_in_by ?? Auth::id()) : $existing->checked_in_by,
+            ]);
+
+            return ['participant' => $existing->fresh(), 'was_existing' => true];
+        }
+
+        $participant = JobFairParticipant::create([
+            'job_fair_id' => $jobfair->id,
+            'alumni_id' => null,
+            'tipe_peserta' => 'umum',
+            'umum_nama' => $data['umum_nama'],
+            'umum_nik' => $nik,
+            'umum_email' => $data['umum_email'] ?? null,
+            'umum_phone' => $phone,
+            'umum_pendidikan' => $data['umum_pendidikan'],
+            'umum_asal_sekolah' => $data['umum_asal_sekolah'] ?? null,
+            'umum_keahlian' => $data['umum_keahlian'] ?? null,
+            'umum_cv_path' => $cvPath,
+            'token' => JobFairParticipant::generateToken(),
+            'status' => $checkInNow ? 'hadir' : 'terdaftar',
+            'registered_at' => now(),
+            'checked_in_at' => $checkInNow ? now() : null,
+            'checked_in_by' => $checkInNow ? Auth::id() : null,
+        ]);
+
+        ActivityLog::record('jobfair_daftar_umum', "Peserta umum mendaftar job fair ({$jobfair->nama}): {$participant->umum_nama}", $participant);
+
+        return ['participant' => $participant, 'was_existing' => false];
+    }
+
+    private function resolveCompanyFromQr(string $rawInput, ?int $restrictJobFairId = null): ?JobFairCompany
+    {
+        $raw = trim($rawInput);
+        if (preg_match('~stan=([A-Za-z0-9\-]+)~i', $raw, $m)) {
+            $token = strtoupper($m[1]);
+        } else {
+            $token = strtoupper(preg_replace('/\s+/', '', $raw));
+        }
+
+        return JobFairCompany::with(['jobFair', 'perusahaan.user'])
+            ->when($restrictJobFairId, fn ($q) => $q->where('job_fair_id', $restrictJobFairId))
+            ->whereHas('jobFair', fn ($q) => $q->where('status', 'dibuka'))
+            ->where('status', '!=', 'batal')
+            ->where(function ($q) use ($token, $raw) {
+                $q->where('qr_token', $token)
+                  ->orWhereRaw('UPPER(COALESCE(booth_kode, "")) = ?', [strtoupper(trim($raw))]);
+            })
+            ->first();
+    }
+
+    private function enrichWalkInQueueStats(Collection $applications): Collection
+    {
+        return $applications->map(function (JobFairApplication $app) {
+            $companyId = $app->job_fair_company_id;
+            $currentServing = JobFairApplication::where('job_fair_company_id', $companyId)
+                ->where('status', 'sedang_interview')
+                ->orderBy('nomor_antrean')
+                ->first();
+
+            $interviewingCount = $currentServing ? 1 : 0;
+            $waitingAhead = 0;
+            if ($app->status === 'antre_interview') {
+                $waitingAhead = JobFairApplication::where('job_fair_company_id', $companyId)
+                    ->where('status', 'antre_interview')
+                    ->where(function ($q) use ($app) {
+                        $q->where('nomor_antrean', '<', $app->nomor_antrean ?? 999999)
+                          ->orWhere(function ($w) use ($app) {
+                              $w->where('nomor_antrean', $app->nomor_antrean)->where('id', '<', $app->id);
+                          });
+                    })
+                    ->count();
+            }
+
+            $app->setAttribute('current_serving_no', $currentServing?->nomor_antrean);
+            $app->setAttribute('ahead_count', $app->status === 'antre_interview' ? ($waitingAhead + $interviewingCount) : 0);
+            $app->setAttribute('total_active_queue', JobFairApplication::where('job_fair_company_id', $companyId)
+                ->whereIn('status', ['antre_interview', 'sedang_interview'])
+                ->count());
+
+            return $app;
+        });
+    }
+
+    private function servePublicCvFile(JobFairParticipant $participant, bool $inline = false)
+    {
+        abort_unless($participant->umum_cv_path && Storage::disk('local')->exists($participant->umum_cv_path), 404, 'Berkas CV PDF tidak tersedia.');
+        $safeName = preg_replace('/[^A-Za-z0-9\-]/', '-', Str::ascii($participant->nama_peserta ?: 'Pelamar-Umum'));
+
+        if ($inline) {
+            return Storage::disk('local')->response($participant->umum_cv_path, "CV-{$safeName}.pdf");
+        }
+
+        return Storage::disk('local')->download($participant->umum_cv_path, "CV-{$safeName}.pdf");
+    }
+
+    private function syncBoothLamaran(
+        JobFairCompany $company,
+        Alumni $alumni,
+        string $targetStatus = 'dikirim',
+        ?string $catatan = null
+    ): Lamaran {
+        $company->loadMissing(['jobFair', 'perusahaan']);
+        $lowonganId = $company->lowongan_id;
+
+        if (! $lowonganId) {
+            $judulJobFair = trim((string) ($company->posisi_dibuka ?: 'Rekrutmen Job Fair'))
+                .' (Job Fair '.$company->jobFair?->nama.')';
+
+            $lowongan = Lowongan::create([
+                'perusahaan_id' => $company->perusahaan_id,
+                'dibuat_oleh' => $company->perusahaan?->user_id ?? Auth::id(),
+                'judul' => Str::limit($judulJobFair, 240),
+                'deskripsi' => 'Lowongan rekrutmen stan perusahaan pada agenda '.$company->jobFair?->nama.'.',
+                'lokasi' => $company->jobFair?->lokasi ?: $company->perusahaan?->kota,
+                'tipe' => 'fulltime',
+                'status' => 'aktif',
+                'sumber' => 'perusahaan',
+            ]);
+            $lowonganId = $lowongan->id;
+            $company->update(['lowongan_id' => $lowonganId]);
+        }
+
+        $alumni->loadMissing(['user', 'jurusan', 'sertifikats']);
+        $cvSnapshot = [
+            'nama' => $alumni->user?->name,
+            'email' => $alumni->user?->email,
+            'phone' => $alumni->user?->phone,
+            'jurusan' => $alumni->jurusan?->nama,
+            'tahun_lulus' => $alumni->tahun_lulus,
+            'keahlian' => $alumni->keahlian ?? [],
+            'sertifikats' => $alumni->sertifikats->map(fn ($s) => [
+                'id' => $s->id,
+                'nama' => $s->nama,
+                'penerbit' => $s->penerbit,
+                'tahun' => $s->tahun,
+                'nomor' => $s->nomor,
+            ])->values()->all(),
+            'disimpan_pada' => now()->toIso8601String(),
+        ];
+
+        $lamaran = Lamaran::firstOrCreate(
+            ['lowongan_id' => $lowonganId, 'alumni_id' => $alumni->id],
+            ['status' => $targetStatus, 'cv_snapshot' => $cvSnapshot, 'catatan' => $catatan]
+        );
+
+        if (! $lamaran->wasRecentlyCreated && ! in_array($lamaran->status, ['diterima', 'ditolak'], true)) {
+            $lamaran->status = $targetStatus;
+            if ($catatan) {
+                $lamaran->catatan = $catatan;
+            }
+            $lamaran->save();
+        }
+
+        return $lamaran;
+    }
+
+    private function syncBoothLamaranStatus(JobFairApplication $application, string $newStatus): void
+    {
+        if ($application->is_umum) {
+            return;
+        }
+
+        if (! $application->lamaran_id && $application->company && $application->alumni) {
+            $lamaran = $this->syncBoothLamaran($application->company, $application->alumni, $newStatus);
+            $application->update(['lamaran_id' => $lamaran->id]);
+            return;
+        }
+
+        $lamaran = $application->lamaran;
+        if ($lamaran && ! in_array($lamaran->status, ['diterima', 'ditolak'], true)) {
+            $lamaran->update(['status' => $newStatus]);
+        }
+    }
+
+    /**
+     * Send ready notification once when a waiting candidate has <= 3 people ahead in Walk-In queue.
+     */
+    private function notifyUpcomingWalkInQueue(JobFairCompany $company): void
+    {
+        $company->loadMissing(['perusahaan', 'jobFair']);
+        $interviewingCount = JobFairApplication::where('job_fair_company_id', $company->id)
+            ->where('status', 'sedang_interview')
+            ->count();
+
+        $waitingApps = JobFairApplication::with('alumni.user')
+            ->where('job_fair_company_id', $company->id)
+            ->where('status', 'antre_interview')
+            ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+            ->orderBy('id')
+            ->get();
+
+        $companyName = $company->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra';
+        $ruang = $company->ruang_interview ?: $company->booth_kode;
+
+        foreach ($waitingApps as $idx => $waitApp) {
+            $ahead = $idx + $interviewingCount;
+            if ($ahead <= 3 && ! $waitApp->notified_ready_at) {
+                $waitApp->update(['notified_ready_at' => now()]);
+                if ($waitApp->alumni?->user) {
+                    $roomText = $ruang ? " ({$ruang})" : '';
+                    $detail = $ahead === 0
+                        ? "Anda adalah giliran berikutnya! Segera bersiap{$roomText}."
+                        : "tinggal {$ahead} peserta lagi sebelum giliran Anda{$roomText}.";
+
+                    $waitApp->alumni->user->notify(new BkkNotification(
+                        'Giliran Walk-In Interview Segera Tiba',
+                        "Segera bersiap! Antrean Anda (#{$waitApp->nomor_antrean}) di {$companyName} {$detail}",
+                        route('alumni.walk-in-interview'),
+                        'warning'
+                    ));
+                }
+            }
+        }
+    }
+
+    private function validateData(Request $r): array
+    {
+        return $r->validate([
+            'nama' => ['required', 'string', 'max:255'],
+            'deskripsi' => ['nullable', 'string'],
+            'panitia' => ['nullable', 'string', 'max:2000'],
+            'lokasi' => ['nullable', 'string', 'max:255'],
+            'tanggal_mulai' => ['required', 'date'],
+            'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
+            'status' => ['required', 'in:draft,dibuka,ditutup,selesai'],
+            'terbuka_untuk_umum' => ['nullable', 'boolean'],
+        ]);
+    }
+}
