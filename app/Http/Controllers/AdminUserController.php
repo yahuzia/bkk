@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Alumni;
 use App\Models\Jurusan;
 use App\Models\Lowongan;
+use App\Models\Perusahaan;
 use App\Models\Pkl;
 use App\Models\Role;
 use App\Models\User;
@@ -69,6 +70,9 @@ class AdminUserController extends Controller
             'email_verified_at' => now(),
         ]);
         $user->roles()->sync([$data['role_id']]);
+        if ($role = Role::find($data['role_id'])) {
+            $this->ensureRoleProfile($user, $role, $data['jurusan_id'] ?? null);
+        }
         ActivityLog::record('user_create', "Admin membuat akun: {$user->name} ({$user->email})", $user);
 
         return back()->with('success', "Akun {$user->name} berhasil dibuat.");
@@ -106,9 +110,42 @@ class AdminUserController extends Controller
         }
         $user->update($update);
         $user->roles()->sync([$data['role_id']]);
+        if ($role = Role::find($data['role_id'])) {
+            $this->ensureRoleProfile($user->fresh(), $role, $data['jurusan_id'] ?? null);
+        }
         ActivityLog::record('user_update', "Admin memperbarui akun: {$user->name}", $user);
 
         return back()->with('success', "Pengaturan akun {$user->name} diperbarui.");
+    }
+
+    private function ensureRoleProfile(User $user, Role $role, ?int $jurusanId): void
+    {
+        if ($role->name === 'perusahaan'
+            && ! $user->perusahaanMember()->exists()
+            && ! Perusahaan::withTrashed()->where('user_id', $user->id)->exists()) {
+            Perusahaan::create([
+                'user_id' => $user->id,
+                'nama_perusahaan' => $user->name,
+                'nama_pic' => $user->name,
+                'email_pic' => $user->email,
+                'no_pic' => $user->phone,
+                'status_verifikasi' => 'disetujui',
+                'diverifikasi_pada' => now(),
+            ]);
+        }
+
+        if ($role->name === 'alumni' && ! Alumni::withTrashed()->where('user_id', $user->id)->exists()) {
+            $resolvedJurusanId = $jurusanId ?: Jurusan::where('is_active', true)->value('id') ?: Jurusan::value('id');
+            if ($resolvedJurusanId) {
+                Alumni::create([
+                    'user_id' => $user->id,
+                    'jurusan_id' => $resolvedJurusanId,
+                    'tahun_lulus' => (int) date('Y'),
+                    'perlu_verifikasi_bkk' => true,
+                    'status' => 'belum_bekerja',
+                ]);
+            }
+        }
     }
 
     public function destroy(User $user)

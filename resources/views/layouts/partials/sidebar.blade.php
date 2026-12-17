@@ -161,7 +161,11 @@
     @endif
 
     @if($isPerusahaan)
-        @php $isPerusahaanAdmin = $user->isPerusahaanAdmin(); @endphp
+        @php
+            $user->resolvePerusahaan();
+            $teamRole = $user->perusahaanTeamRole();
+            $isPerusahaanAdmin = $user->isPerusahaanAdmin();
+        @endphp
         <div class="space-y-1">
             <div class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Portal Perusahaan
@@ -189,7 +193,7 @@
             <a href="{{ route('perusahaan.jobfair.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.jobfair.*')) }}">
                 <i class="fas fa-calendar-check w-4 text-center"></i><span>Job Fair &amp; Antrean</span>
             </a>
-            @if($user->perusahaan)
+            @if($teamRole === 'owner')
                 <a href="{{ route('perusahaan.tim.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.tim.*')) }}">
                     <i class="fas fa-users w-4 text-center"></i><span>Tim Perekrut</span>
                 </a>

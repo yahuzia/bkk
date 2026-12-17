@@ -60,7 +60,32 @@ class User extends Authenticatable
 
     public function resolvePerusahaan(): ?Perusahaan
     {
-        return $this->perusahaan ?? $this->perusahaanMember()->with('perusahaan')->first()?->perusahaan;
+        if ($this->perusahaan) {
+            return $this->perusahaan;
+        }
+
+        $member = $this->perusahaanMember()->with('perusahaan')->first();
+        if ($member) {
+            return $member->perusahaan;
+        }
+
+        // Pulihkan akun role perusahaan (mis. dibuat lewat Pengguna & Peran) yang belum punya profil perusahaan
+        if ($this->hasRole('perusahaan') && ! Perusahaan::withTrashed()->where('user_id', $this->id)->exists()) {
+            $created = Perusahaan::create([
+                'user_id' => $this->id,
+                'nama_perusahaan' => $this->name ?: 'Perusahaan Mitra',
+                'nama_pic' => $this->name ?: 'PIC Perusahaan',
+                'email_pic' => $this->email,
+                'no_pic' => $this->phone,
+                'status_verifikasi' => 'disetujui',
+                'diverifikasi_pada' => now(),
+            ]);
+            $this->setRelation('perusahaan', $created);
+
+            return $created;
+        }
+
+        return null;
     }
 
     public function perusahaanTeamRole(): ?string
@@ -69,7 +94,15 @@ class User extends Authenticatable
             return 'owner';
         }
 
-        return $this->perusahaanMember()->value('peran');
+        if ($memberRole = $this->perusahaanMember()->value('peran')) {
+            return $memberRole;
+        }
+
+        if ($this->hasRole('perusahaan') && $this->resolvePerusahaan()) {
+            return 'owner';
+        }
+
+        return null;
     }
 
     public function isPerusahaanAdmin(): bool

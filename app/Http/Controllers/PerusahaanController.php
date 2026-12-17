@@ -158,7 +158,7 @@ class PerusahaanController extends Controller
     public function teamIndex()
     {
         $user = Auth::user();
-        $perusahaan = $user->perusahaan;
+        $perusahaan = $user->perusahaanTeamRole() === 'owner' ? $user->resolvePerusahaan() : null;
         abort_unless($perusahaan, 403, 'Hanya akun utama perusahaan yang dapat mengelola tim perekrut.');
         $members = PerusahaanMember::with('user')->where('perusahaan_id', $perusahaan->id)->latest()->get();
 
@@ -167,7 +167,8 @@ class PerusahaanController extends Controller
 
     public function teamStore(Request $request)
     {
-        $perusahaan = Auth::user()->perusahaan;
+        $user = Auth::user();
+        $perusahaan = $user->perusahaanTeamRole() === 'owner' ? $user->resolvePerusahaan() : null;
         abort_unless($perusahaan, 403);
 
         $data = $request->validate([
