@@ -51,6 +51,7 @@
                         <div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
                             <a class="text-brand-600 hover:underline" href="{{ route('admin.jobfair.show', $e) }}">Kelola</a>
                             @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+                                <a class="text-slate-700 hover:underline" href="{{ route('admin.jobfair.edit', $e) }}">Edit</a>
                                 <a class="text-emerald-700 hover:underline" href="{{ route('admin.jobfair.scan', $e) }}"><i class="fas fa-qrcode mr-1"></i>Scan QR</a>
                                 <form method="POST" action="{{ route('admin.jobfair.status', $e) }}" class="inline">
                                     @csrf @method('PATCH')
