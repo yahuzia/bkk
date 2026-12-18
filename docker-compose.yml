@@ -31,6 +31,7 @@ services:
       "
     volumes:
       - ./storage/app/public:/var/www/storage/app/public
+      - ./storage/app/private:/var/www/storage/app/private
       - ./public/uploads:/var/www/public/uploads
     networks:
       - pasundan_default
