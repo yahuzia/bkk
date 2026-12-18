@@ -10,7 +10,7 @@
                 <i class="fas fa-lock text-lg"></i>
             </div>
             <h1 class="text-2xl font-bold text-slate-900">Masuk ke Portal BKK</h1>
-            <p class="text-sm text-slate-500 mt-1">Alumni, perusahaan mitra, dan staf sekolah.</p>
+            <p class="text-sm text-slate-500 mt-1">Siswa kelas 12, alumni, perusahaan mitra, dan staf sekolah.</p>
         </div>
 
         <form method="POST" action="{{ route('login') }}" class="space-y-4">
@@ -42,7 +42,7 @@
         <div class="mt-6 pt-5 border-t border-slate-100 text-center space-y-2">
             <p class="text-xs text-slate-500">Belum memiliki akun?</p>
             <div class="grid grid-cols-2 gap-2">
-                <a href="{{ route('register.alumni') }}" class="btn-secondary text-xs">Daftar Alumni</a>
+                <a href="{{ route('register.alumni') }}" class="btn-secondary text-xs">Daftar Siswa / Alumni</a>
                 <a href="{{ route('register.perusahaan') }}" class="btn-secondary text-xs">Daftar Perusahaan</a>
             </div>
         </div>

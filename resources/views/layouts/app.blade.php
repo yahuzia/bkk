@@ -119,7 +119,7 @@
                     </form>
                 @else
                     <a href="{{ route('login') }}" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Masuk</a>
-                    <a href="{{ route('register.alumni') }}" class="btn-primary hidden sm:inline-flex">Daftar Alumni</a>
+                    <a href="{{ route('register.alumni') }}" class="btn-primary hidden sm:inline-flex">Daftar Siswa / Alumni</a>
                 @endauth
 
                 @if(!$inPortal)
@@ -147,7 +147,7 @@
                     </form>
                 @else
                     <div class="pt-2 flex gap-2">
-                        <a href="{{ route('register.alumni') }}" class="btn-primary flex-1 text-center">Daftar Alumni</a>
+                        <a href="{{ route('register.alumni') }}" class="btn-primary flex-1 text-center">Daftar Siswa / Alumni</a>
                         <a href="{{ route('register.perusahaan') }}" class="btn-secondary flex-1 text-center">Mitra</a>
                     </div>
                 @endauth

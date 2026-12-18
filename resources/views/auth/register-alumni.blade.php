@@ -1,17 +1,37 @@
 @extends('layouts.app')
 
-@section('title', 'Daftar Alumni - BKK Sekolah')
+@section('title', 'Daftar Siswa Kelas 12 & Alumni - BKK Sekolah')
 
 @section('content')
 <div class="max-w-2xl mx-auto">
     <div class="card">
-        <div class="text-center mb-8">
-            <h2 class="text-2xl font-bold text-slate-900">Pendaftaran / Aktivasi Alumni</h2>
-            <p class="text-slate-600 mt-2 text-sm">Daftar akun baru atau aktifkan akun hasil impor sekolah dengan memasukkan NIS &amp; NISN Anda.</p>
+        <div class="text-center mb-6">
+            <h2 class="text-2xl font-bold text-slate-900">Pendaftaran Siswa Kelas 12 &amp; Alumni</h2>
+            <p class="text-slate-600 mt-2 text-sm">Pilih status Anda terlebih dahulu, lalu daftar akun baru atau aktifkan akun hasil impor sekolah dengan NIS &amp; NISN.</p>
         </div>
 
         <form method="POST" action="{{ route('register.alumni') }}">
             @csrf
+
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-slate-800 mb-2">Anda mendaftar sebagai? <span class="text-rose-600">*</span></label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label id="cardStatusSiswa" class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition border-slate-200 hover:border-brand-300">
+                        <input type="radio" name="is_siswa_kelas_12" value="1" class="mt-1 text-brand-600" {{ old('is_siswa_kelas_12') === '1' ? 'checked' : '' }} onchange="updateStatusPendaftar()">
+                        <div>
+                            <div class="font-bold text-sm text-slate-900">Siswa Kelas 12</div>
+                            <div class="text-xs text-slate-500 mt-0.5">Masih aktif sekolah (calon lulusan) yang ingin ikut lowongan / job fair.</div>
+                        </div>
+                    </label>
+                    <label id="cardStatusAlumni" class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition border-slate-200 hover:border-brand-300">
+                        <input type="radio" name="is_siswa_kelas_12" value="0" class="mt-1 text-brand-600" {{ old('is_siswa_kelas_12', '0') === '0' ? 'checked' : '' }} onchange="updateStatusPendaftar()">
+                        <div>
+                            <div class="font-bold text-sm text-slate-900">Alumni (Sudah Lulus)</div>
+                            <div class="text-xs text-slate-500 mt-0.5">Lulusan tahun sebelumnya hingga angkatan lama.</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                 <!-- Data Diri -->
@@ -81,7 +101,7 @@
                 <div>
                     <h3 class="text-lg font-semibold text-gray-900 mb-4">Data Sekolah</h3>
 
-                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 mb-4 cursor-pointer text-xs text-amber-950">
+                    <label id="lupaNisWrap" class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 mb-4 cursor-pointer text-xs text-amber-950">
                         <input type="checkbox" id="lupa_nis_nisn" name="lupa_nis_nisn" value="1" class="mt-0.5 rounded border-amber-400 text-amber-600" {{ old('lupa_nis_nisn') ? 'checked' : '' }} onchange="toggleLupaNis()">
                         <span>
                             <strong class="block">Saya lupa NIS / NISN (Alumni Angkatan Lama)</strong>
@@ -140,7 +160,7 @@
                     </div>
 
                     <div class="mb-4">
-                        <label for="tahun_lulus" class="block text-sm font-medium text-gray-700 mb-1">Tahun Lulus / Target Lulus *</label>
+                        <label for="tahun_lulus" id="tahunLulusLabel" class="block text-sm font-medium text-gray-700 mb-1">Tahun Lulus / Perkiraan Lulus *</label>
                         <input
                             type="number"
                             id="tahun_lulus"
@@ -154,12 +174,6 @@
                         @error('tahun_lulus')
                             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                         @enderror
-                    </div>
-                    <div class="mb-4">
-                        <label class="inline-flex items-center text-sm text-gray-700">
-                            <input type="checkbox" name="is_siswa_kelas_12" value="1" class="h-4 w-4 text-blue-600 border-gray-300 rounded mr-2" {{ old('is_siswa_kelas_12') ? 'checked' : '' }}>
-                            <span>Saya masih siswa kelas 12 (calon lulusan)</span>
-                        </label>
                     </div>
                 </div>
             </div>
@@ -219,8 +233,8 @@
                 @enderror
             </div>
 
-            <button type="submit" class="w-full btn-primary py-3 mb-4">
-                Daftar sebagai Alumni
+            <button type="submit" id="submitRegisterBtn" class="w-full btn-primary py-3 mb-4">
+                Daftar Sekarang
             </button>
 
             <div class="text-center">
@@ -262,6 +276,38 @@ function toggleLupaNis() {
         tglReq.className = checked ? 'text-rose-600 font-bold' : 'text-xs text-slate-400';
     }
 }
-document.addEventListener('DOMContentLoaded', toggleLupaNis);
+function updateStatusPendaftar() {
+    const selected = document.querySelector('input[name="is_siswa_kelas_12"]:checked')?.value === '1';
+    const cardSiswa = document.getElementById('cardStatusSiswa');
+    const cardAlumni = document.getElementById('cardStatusAlumni');
+    const lupaWrap = document.getElementById('lupaNisWrap');
+    const lupaCb = document.getElementById('lupa_nis_nisn');
+    const tahunLabel = document.getElementById('tahunLulusLabel');
+    const submitBtn = document.getElementById('submitRegisterBtn');
+
+    if (cardSiswa) {
+        cardSiswa.className = 'flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition ' +
+            (selected ? 'border-brand-600 bg-brand-50/70' : 'border-slate-200 hover:border-brand-300');
+    }
+    if (cardAlumni) {
+        cardAlumni.className = 'flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition ' +
+            (!selected ? 'border-brand-600 bg-brand-50/70' : 'border-slate-200 hover:border-brand-300');
+    }
+    if (lupaWrap) {
+        lupaWrap.classList.toggle('hidden', selected);
+    }
+    if (selected && lupaCb && lupaCb.checked) {
+        lupaCb.checked = false;
+    }
+    if (tahunLabel) {
+        tahunLabel.textContent = selected ? 'Perkiraan Tahun Lulus *' : 'Tahun Lulus *';
+    }
+    if (submitBtn) {
+        submitBtn.textContent = selected ? 'Daftar sebagai Siswa Kelas 12' : 'Daftar sebagai Alumni';
+    }
+    toggleLupaNis();
+}
+
+document.addEventListener('DOMContentLoaded', updateStatusPendaftar);
 </script>
 @endsection

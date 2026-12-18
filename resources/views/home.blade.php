@@ -24,7 +24,7 @@
             </h1>
 
             <p class="text-slate-300 text-sm sm:text-base lg:text-lg leading-relaxed max-w-2xl mb-7">
-                Ekosistem karier terpadu sekolah untuk pendataan alumni, portofolio CV &amp; sertifikat digital, penempatan industri, job fair berbasis QR, dan tracer study berstandar Dinas.
+                Ekosistem karier terpadu sekolah untuk pendataan siswa kelas 12 &amp; alumni, portofolio CV &amp; sertifikat digital, penempatan industri, job fair berbasis QR, dan tracer study berstandar Dinas.
             </p>
 
             <div class="flex flex-wrap items-center gap-3">
@@ -35,7 +35,7 @@
                 </a>
                 @guest
                     <a href="{{ route('register.alumni') }}" class="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm px-5 py-3 rounded-xl transition-colors">
-                        <i class="fas fa-user-graduate"></i><span>Daftar Alumni</span>
+                        <i class="fas fa-user-graduate"></i><span>Daftar Siswa / Alumni</span>
                     </a>
                     <a href="{{ route('register.perusahaan') }}" class="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold text-sm px-5 py-3 rounded-xl transition-colors">
                         <i class="fas fa-building text-emerald-300"></i><span>Daftar Perusahaan</span>
@@ -48,7 +48,7 @@
         <div class="lg:col-span-5 grid grid-cols-2 gap-3.5">
             <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col justify-between">
                 <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Alumni</span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Siswa &amp; Alumni</span>
                     <span class="w-8 h-8 rounded-lg bg-brand-600/20 text-brand-500 flex items-center justify-center text-xs"><i class="fas fa-user-graduate"></i></span>
                 </div>
                 <div class="mt-3">
@@ -99,7 +99,7 @@
             <span class="text-xs font-extrabold uppercase tracking-[0.18em] text-brand-600">Ekosistem Terpadu</span>
             <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight mt-1">Tiga Pilar Layanan BKK</h2>
         </div>
-        <p class="text-sm text-slate-500 max-w-md">Dirancang untuk alumni, industri mitra, dan manajemen sekolah dalam satu alur kerja yang ringkas.</p>
+        <p class="text-sm text-slate-500 max-w-md">Dirancang untuk siswa kelas 12, alumni, industri mitra, dan manajemen sekolah dalam satu alur kerja yang ringkas.</p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -111,11 +111,11 @@
                     </div>
                     <span class="font-mono text-xs font-extrabold text-slate-300">01</span>
                 </div>
-                <h3 class="text-lg font-bold text-slate-900 mb-2">Portal Alumni &amp; CV PDF</h3>
-                <p class="text-sm text-slate-600 leading-relaxed">Lengkapi profil, unggah bukti sertifikat kompetensi, susun CV otomatis berlampiran sertifikat, dan lamar lowongan mitra dalam 1 klik.</p>
+                <h3 class="text-lg font-bold text-slate-900 mb-2">Portal Siswa &amp; Alumni</h3>
+                <p class="text-sm text-slate-600 leading-relaxed">Siswa kelas 12 dan alumni melengkapi profil, unggah bukti sertifikat kompetensi, susun CV otomatis, dan lamar lowongan mitra dalam 1 klik.</p>
             </div>
             <div class="mt-5 pt-3 border-t border-slate-100">
-                <a href="{{ route('register.alumni') }}" class="text-xs font-bold text-brand-600 hover:underline">Mulai sebagai Alumni &rarr;</a>
+                <a href="{{ route('register.alumni') }}" class="text-xs font-bold text-brand-600 hover:underline">Daftar Siswa / Alumni &rarr;</a>
             </div>
         </div>
 
@@ -311,10 +311,10 @@
     <div>
         <div class="text-xs font-bold uppercase tracking-[0.18em] text-brand-200 mb-1">Bergabung Bersama Kami</div>
         <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Siap Memulai Karier atau Merekrut Lulusan Terbaik?</h2>
-        <p class="text-sm text-brand-100 mt-1 max-w-xl">Daftarkan akun alumni menggunakan NIS/NISN atau daftarkan perusahaan Anda sebagai mitra resmi BKK {{ config('school.name') }}.</p>
+        <p class="text-sm text-brand-100 mt-1 max-w-xl">Daftarkan akun siswa kelas 12 atau alumni menggunakan NIS/NISN, atau daftarkan perusahaan Anda sebagai mitra resmi BKK {{ config('school.name') }}.</p>
     </div>
     <div class="flex flex-wrap gap-3 shrink-0">
-        <a href="{{ route('register.alumni') }}" class="inline-flex items-center gap-2 bg-white text-slate-950 hover:bg-brand-50 font-bold text-sm px-5 py-3 rounded-xl">Daftar Alumni</a>
+        <a href="{{ route('register.alumni') }}" class="inline-flex items-center gap-2 bg-white text-slate-950 hover:bg-brand-50 font-bold text-sm px-5 py-3 rounded-xl">Daftar Siswa / Alumni</a>
         <a href="{{ route('register.perusahaan') }}" class="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm px-5 py-3 rounded-xl">Daftar Perusahaan</a>
     </div>
 </section>
