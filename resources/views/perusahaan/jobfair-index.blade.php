@@ -11,7 +11,7 @@
     <a href="{{ route('jobfair.publik') }}" class="btn-secondary"><i class="fas fa-calendar-alt"></i><span>Agenda Publik</span></a>
 </div>
 
-@if($openEvents->isNotEmpty() && $perusahaan->status_verifikasi === 'disetujui')
+@if($openEvents->isNotEmpty() && $perusahaan->status_verifikasi === 'disetujui' && auth()->user()->isPerusahaanAdmin())
 <div class="card mb-6 border-brand-200 bg-brand-50/40">
     <h2 class="text-sm font-bold text-slate-900 mb-3">Event Job Fair Sedang Dibuka ({{ $openEvents->count() }})</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -154,6 +154,7 @@ class JobFairController extends Controller
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 403, 'Hanya akun perusahaan yang dapat mendaftar stan.');
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Pendaftaran stan Job Fair hanya dapat dilakukan oleh Admin Perusahaan / Owner.');
         abort_unless($perusahaan->status_verifikasi === 'disetujui', 403, 'Perusahaan Anda harus terverifikasi terlebih dahulu.');
         abort_unless($jobfair->status === 'dibuka', 403, 'Pendaftaran job fair tidak dibuka.');
 
@@ -191,6 +192,7 @@ class JobFairController extends Controller
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 403, 'Hanya akun perusahaan yang dapat mengakses.');
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Pengaturan ruang Walk-In Interview hanya dapat dilakukan oleh Admin Perusahaan / Owner.');
 
         $company = JobFairCompany::where('job_fair_id', $jobfair->id)
             ->where('perusahaan_id', $perusahaan->id)

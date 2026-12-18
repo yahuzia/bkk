@@ -260,6 +260,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/perusahaan/mou/{type}/template', [MouController::class, 'perusahaanDownloadTemplate'])->name('perusahaan.mou.template');
     Route::get('/perusahaan/profil', [PerusahaanController::class, 'editProfil'])->name('perusahaan.profil.edit');
     Route::put('/perusahaan/profil', [PerusahaanController::class, 'updateProfil'])->name('perusahaan.profil.update');
+    Route::get('/perusahaan/akun', [PerusahaanController::class, 'accountEdit'])->name('perusahaan.akun.edit');
+    Route::put('/perusahaan/akun', [PerusahaanController::class, 'accountUpdate'])->name('perusahaan.akun.update');
     Route::get('/perusahaan/lowongan', [LowonganController::class, 'perusahaanIndex'])->name('perusahaan.lowongan.index');
     Route::get('/perusahaan/lowongan/create', [LowonganController::class, 'perusahaanCreate'])->name('perusahaan.lowongan.create');
     Route::post('/perusahaan/lowongan', [LowonganController::class, 'perusahaanStore'])->name('perusahaan.lowongan.store');
@@ -287,6 +289,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/perusahaan/evaluasi', [PerusahaanController::class, 'evaluasiStore'])->name('perusahaan.evaluasi.store');
     Route::get('/perusahaan/tim', [PerusahaanController::class, 'teamIndex'])->name('perusahaan.tim.index');
     Route::post('/perusahaan/tim', [PerusahaanController::class, 'teamStore'])->name('perusahaan.tim.store');
+    Route::put('/perusahaan/tim/{member}', [PerusahaanController::class, 'teamUpdate'])->name('perusahaan.tim.update');
     Route::delete('/perusahaan/tim/{member}', [PerusahaanController::class, 'teamDestroy'])->name('perusahaan.tim.destroy');
     Route::get('/perusahaan/job-fair', [JobFairController::class, 'companyBoothList'])->name('perusahaan.jobfair.index');
     Route::get('/perusahaan/job-fair/{jobfair}/stan', [JobFairController::class, 'companyBoothShow'])->name('perusahaan.jobfair.stan');

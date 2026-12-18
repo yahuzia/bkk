@@ -9,11 +9,13 @@
         <p class="text-sm text-slate-600">{{ $perusahaan?->nama_perusahaan ?? auth()->user()->name }}</p>
     </div>
     <div class="flex flex-wrap gap-2">
-        <a href="{{ route('jobfair.publik') }}" class="btn-secondary"><i class="fas fa-calendar-check"></i><span>Ikut Job Fair</span></a>
+        <a href="{{ route('perusahaan.jobfair.index') }}" class="btn-secondary"><i class="fas fa-calendar-check"></i><span>{{ auth()->user()->isPerusahaanAdmin() ? 'Job Fair' : 'Stan Job Fair' }}</span></a>
         @if(auth()->user()->isPerusahaanAdmin())
             <a href="{{ route('perusahaan.profil.edit') }}" class="btn-secondary">Profil &amp; PIC</a>
+            <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Pasang Lowongan</span></a>
+        @else
+            <a href="{{ route('perusahaan.akun.edit') }}" class="btn-secondary">Akun &amp; Password</a>
         @endif
-        <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Pasang Lowongan</span></a>
     </div>
 </div>
 

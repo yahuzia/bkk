@@ -159,6 +159,7 @@ class LowonganController extends Controller
 
     public function perusahaanCreate()
     {
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut hanya dapat meninjau pelamar dan seleksi.');
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 404);
         $jurusans = Jurusan::orderBy('nama')->get();
@@ -178,6 +179,7 @@ class LowonganController extends Controller
     public function perusahaanEdit(Lowongan $lowongan)
     {
         $this->authorizePerusahaan($lowongan);
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut hanya dapat meninjau pelamar dan seleksi.');
         $jurusans = Jurusan::orderBy('nama')->get();
         $perusahaan = Auth::user()->resolvePerusahaan();
 
@@ -203,6 +205,7 @@ class LowonganController extends Controller
     public function perusahaanDuplicate(Lowongan $lowongan)
     {
         $this->authorizePerusahaan($lowongan);
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut hanya dapat meninjau pelamar dan seleksi.');
         $copy = $lowongan->replicate(['created_at', 'updated_at', 'deleted_at']);
         $copy->judul = $lowongan->judul.' (Salinan)';
         $copy->status = 'draft';
@@ -217,6 +220,7 @@ class LowonganController extends Controller
     public function perusahaanExtend(Lowongan $lowongan)
     {
         $this->authorizePerusahaan($lowongan);
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut hanya dapat meninjau pelamar dan seleksi.');
         $base = ($lowongan->batas_lamaran && $lowongan->batas_lamaran->isFuture()) ? $lowongan->batas_lamaran : now();
         $perusahaan = Auth::user()->resolvePerusahaan();
         $lowongan->update([
@@ -230,6 +234,7 @@ class LowonganController extends Controller
     public function perusahaanToggleStatus(Lowongan $lowongan)
     {
         $this->authorizePerusahaan($lowongan);
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut hanya dapat meninjau pelamar dan seleksi.');
         $perusahaan = Auth::user()->resolvePerusahaan();
         if ($lowongan->status !== 'aktif') {
             if ($perusahaan && $perusahaan->status_verifikasi !== 'disetujui') {
@@ -387,6 +392,7 @@ class LowonganController extends Controller
 
     private function saveLowongan(Request $r, Lowongan $lowongan)
     {
+        abort_unless(Auth::user()->isPerusahaanAdmin(), 403, 'Peran Perekrut hanya dapat meninjau pelamar dan seleksi.');
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 404);
         $data = $r->validate([

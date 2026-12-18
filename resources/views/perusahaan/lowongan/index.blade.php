@@ -6,9 +6,15 @@
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
     <div>
         <h1 class="text-2xl font-bold text-slate-900">Lowongan Perusahaan</h1>
-        <p class="text-sm text-slate-600">Kelola lowongan dari {{ $perusahaan->nama_perusahaan }}.</p>
+        <p class="text-sm text-slate-600">
+            {{ auth()->user()->isPerusahaanAdmin() ? 'Kelola lowongan dari '.$perusahaan->nama_perusahaan.'.' : 'Tinjau pelamar, seleksi CV, & undang kandidat cocok untuk '.$perusahaan->nama_perusahaan.'.' }}
+        </p>
     </div>
-    <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Buat Lowongan</span></a>
+    @if(auth()->user()->isPerusahaanAdmin())
+        <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Buat Lowongan</span></a>
+    @else
+        <span class="badge badge-amber self-start sm:self-center">Peran Perekrut: Seleksi Pelamar</span>
+    @endif
 </div>
 
 @if($perusahaan && empty($perusahaan->logo_path))
@@ -75,25 +81,26 @@
                     </td>
                     <td class="py-3">
                         <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                            <form method="POST" action="{{ route('perusahaan.lowongan.toggle', $l) }}" class="inline">
-                                @csrf
-                                <button type="submit" class="{{ $l->status === 'aktif' ? 'text-amber-700' : 'text-emerald-700' }} hover:underline">
-                                    {{ $l->status === 'aktif' ? 'Tutup' : 'Tayangkan' }}
-                                </button>
-                            </form>
+                            <a class="text-brand-600 hover:underline" href="{{ route('perusahaan.lowongan.pelamar', $l) }}">Kelola Pelamar</a>
                             @if($l->status === 'aktif')
                                 <a class="text-emerald-700 hover:underline" href="{{ route('perusahaan.talent-pool', ['lowongan_id' => $l->id]) }}">Kandidat Cocok</a>
                             @endif
-                            <a class="text-brand-600 hover:underline" href="{{ route('perusahaan.lowongan.edit', $l) }}">Edit</a>
-                            <form method="POST" action="{{ route('perusahaan.lowongan.extend', $l) }}" class="inline">
-                                @csrf
-                                <button type="submit" class="text-emerald-700 hover:underline">+14 Hari</button>
-                            </form>
-                            <form method="POST" action="{{ route('perusahaan.lowongan.duplicate', $l) }}" class="inline">
-                                @csrf
-                                <button type="submit" class="text-slate-600 hover:underline">Salin</button>
-                            </form>
                             @if(auth()->user()->isPerusahaanAdmin())
+                                <form method="POST" action="{{ route('perusahaan.lowongan.toggle', $l) }}" class="inline">
+                                    @csrf
+                                    <button type="submit" class="{{ $l->status === 'aktif' ? 'text-amber-700' : 'text-emerald-700' }} hover:underline">
+                                        {{ $l->status === 'aktif' ? 'Tutup' : 'Tayangkan' }}
+                                    </button>
+                                </form>
+                                <a class="text-brand-600 hover:underline" href="{{ route('perusahaan.lowongan.edit', $l) }}">Edit</a>
+                                <form method="POST" action="{{ route('perusahaan.lowongan.extend', $l) }}" class="inline">
+                                    @csrf
+                                    <button type="submit" class="text-emerald-700 hover:underline">+14 Hari</button>
+                                </form>
+                                <form method="POST" action="{{ route('perusahaan.lowongan.duplicate', $l) }}" class="inline">
+                                    @csrf
+                                    <button type="submit" class="text-slate-600 hover:underline">Salin</button>
+                                </form>
                                 <form method="POST" action="{{ route('perusahaan.lowongan.destroy', $l) }}" class="inline" onsubmit="return confirm('Hapus lowongan ini?')">
                                     @csrf @method('DELETE')
                                     <button class="text-rose-600 hover:underline" type="submit">Hapus</button>

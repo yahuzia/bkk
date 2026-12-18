@@ -246,6 +246,39 @@ class PerusahaanController extends Controller
         return back()->with('success', "Akun tim {$memberUser->name} berhasil ditambahkan.");
     }
 
+    public function teamUpdate(Request $request, PerusahaanMember $member)
+    {
+        $user = Auth::user();
+        $perusahaan = $user->perusahaanTeamRole() === 'owner' ? $user->resolvePerusahaan() : null;
+        abort_unless($perusahaan && $member->perusahaan_id === $perusahaan->id, 403);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'peran' => ['required', 'in:admin_perusahaan,perekrut'],
+            'password' => ['nullable', 'string', 'min:8'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $member->update(['peran' => $data['peran']]);
+
+        if ($member->user) {
+            $userPayload = [
+                'name' => $data['name'],
+                'phone' => $data['phone'] ?? null,
+                'is_active' => $request->boolean('is_active', true),
+            ];
+            if (! empty($data['password'])) {
+                $userPayload['password'] = Hash::make($data['password']);
+            }
+            $member->user->update($userPayload);
+        }
+
+        ActivityLog::record('tim_perusahaan_edit', 'Memperbarui akun tim ' . ($member->user?->name ?? $member->id), $perusahaan);
+
+        return back()->with('success', 'Data anggota tim berhasil diperbarui.');
+    }
+
     public function teamDestroy(PerusahaanMember $member)
     {
         $perusahaan = Auth::user()->perusahaan;
@@ -253,10 +286,53 @@ class PerusahaanController extends Controller
         $memberUser = $member->user;
         $member->delete();
         if ($memberUser) {
-            $memberUser->update(['is_active' => false]);
+            $prefix = 'deleted_' . $memberUser->id . '_' . now()->timestamp . '_';
+            $memberUser->update([
+                'email' => Str::limit($prefix . $memberUser->email, 250, ''),
+                'is_active' => false,
+            ]);
+            $memberUser->delete();
         }
 
         return back()->with('success', 'Anggota tim dinonaktifkan dan dihapus dari perusahaan.');
+    }
+
+    public function accountEdit()
+    {
+        $user = Auth::user();
+        $perusahaan = $user->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+
+        return view('perusahaan.akun', [
+            'user' => $user,
+            'perusahaan' => $perusahaan,
+            'teamRole' => $user->perusahaanTeamRole(),
+        ]);
+    }
+
+    public function accountUpdate(Request $request)
+    {
+        $user = Auth::user();
+        $perusahaan = $user->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $payload = [
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? null,
+        ];
+        if (! empty($data['password'])) {
+            $payload['password'] = Hash::make($data['password']);
+        }
+
+        $user->update($payload);
+
+        return back()->with('success', 'Akun & password Anda berhasil diperbarui.');
     }
 
     public function evaluasiIndex()

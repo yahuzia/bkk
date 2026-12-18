@@ -125,7 +125,7 @@
                                     <i class="fas fa-list-ol"></i><span>Kelola Stan &amp; Antrean Walk-In</span>
                                 </a>
                             </div>
-                            @if(!$compReg->butuh_ruang_interview && $e->status === 'dibuka')
+                            @if(!$compReg->butuh_ruang_interview && $e->status === 'dibuka' && auth()->user()->isPerusahaanAdmin())
                                 <form method="POST" action="{{ route('perusahaan.jobfair.toggle-interview', $e) }}">
                                     @csrf
                                     <button type="submit" class="btn-secondary text-xs py-1.5 px-3">
@@ -134,7 +134,7 @@
                                 </form>
                             @endif
                         </div>
-                    @elseif($e->status === 'dibuka' && $perusahaan && $perusahaan->status_verifikasi === 'disetujui')
+                    @elseif($e->status === 'dibuka' && $perusahaan && $perusahaan->status_verifikasi === 'disetujui' && auth()->user()->isPerusahaanAdmin())
                         <details>
                             <summary class="cursor-pointer btn-primary inline-flex"><i class="fas fa-store"></i><span>Daftarkan Stan Perusahaan</span></summary>
                             <form method="POST" action="{{ route('perusahaan.jobfair.register', $e) }}" class="mt-3 space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
