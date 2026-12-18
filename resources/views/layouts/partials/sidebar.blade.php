@@ -75,6 +75,19 @@
             <a href="{{ route('admin.lowongan.index') }}" class="{{ $linkClass(request()->routeIs('admin.lowongan.*')) }}">
                 <i class="fas fa-briefcase w-4 text-center"></i><span>Lowongan &amp; Pelamar</span>
             </a>
+            @php
+                $pendingReferralCount = \App\Models\AlumniReferral::where('status', 'menunggu')
+                    ->when($user->hasRole('guru_kaprog') && !$user->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah']), function ($q) use ($user) {
+                        $q->where(fn ($w) => $w->where('jurusan_id', $user->jurusan_id)->orWhereNull('jurusan_id'));
+                    })
+                    ->count();
+            @endphp
+            <a href="{{ route('admin.rekomendasi.index') }}" class="{{ $linkClass(request()->routeIs('admin.rekomendasi.*')) }} justify-between">
+                <span class="flex items-center gap-2.5"><i class="fas fa-hand-holding-heart w-4 text-center"></i><span>Rekomendasi Alumni</span></span>
+                @if($pendingReferralCount > 0)
+                    <span class="badge badge-amber text-[10px] py-0 px-1.5">{{ $pendingReferralCount }}</span>
+                @endif
+            </a>
             <a href="{{ route('admin.penempatan.index') }}" class="{{ $linkClass(request()->routeIs('admin.penempatan.*')) }}">
                 <i class="fas fa-user-check w-4 text-center"></i><span>Penempatan Kerja</span>
             </a>
@@ -126,6 +139,9 @@
             </a>
             <a href="{{ route('alumni.lamaran') }}" class="{{ $linkClass(request()->routeIs('alumni.lamaran')) }}">
                 <i class="fas fa-paper-plane w-4 text-center"></i><span>Lamaran Saya</span>
+            </a>
+            <a href="{{ route('alumni.rekomendasi.index') }}" class="{{ $linkClass(request()->routeIs('alumni.rekomendasi.*')) }}">
+                <i class="fas fa-hand-holding-heart w-4 text-center"></i><span>Rekomendasi Loker / PKL</span>
             </a>
             @php
                 $pendingTracerCount = $user->alumni

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AlumniController;
+use App\Http\Controllers\AlumniReferralController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CvController;
 use App\Http\Controllers\HomeController;
@@ -184,6 +185,9 @@ Route::middleware('auth')->group(function () {
     Route::patch('/admin/lamaran/{lamaran}/status', [LowonganController::class, 'adminUpdateStatusLamaran'])->name('admin.lamaran.status');
 
     // Laporan & Penempatan
+    Route::get('/admin/rekomendasi-alumni', [AlumniReferralController::class, 'adminIndex'])->name('admin.rekomendasi.index');
+    Route::patch('/admin/rekomendasi-alumni/{referral}/status', [AlumniReferralController::class, 'adminUpdateStatus'])->name('admin.rekomendasi.status');
+    Route::post('/admin/rekomendasi-alumni/{referral}/tayangkan', [AlumniReferralController::class, 'adminPublishLowongan'])->name('admin.rekomendasi.tayangkan');
     Route::get('/admin/laporan', [LaporanController::class, 'index'])->name('admin.laporan.index');
     Route::get('/admin/laporan/pdf', [LaporanController::class, 'exportPdf'])->name('admin.laporan.pdf');
     Route::get('/admin/laporan/penempatan-export', [LaporanController::class, 'exportPenempatan'])->name('admin.laporan.penempatan.export');
@@ -248,6 +252,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/alumni/walk-in-interview/scan', [JobFairController::class, 'alumniScanBooth'])->name('alumni.walk-in-interview.scan');
     Route::get('/alumni/cv', [CvController::class, 'show'])->name('alumni.cv');
     Route::get('/alumni/cv/download', [CvController::class, 'download'])->name('alumni.cv.download');
+    Route::get('/alumni/rekomendasi', [AlumniReferralController::class, 'alumniIndex'])->name('alumni.rekomendasi.index');
+    Route::post('/alumni/rekomendasi', [AlumniReferralController::class, 'alumniStore'])->name('alumni.rekomendasi.store');
+    Route::delete('/alumni/rekomendasi/{referral}', [AlumniReferralController::class, 'alumniDestroy'])->name('alumni.rekomendasi.destroy');
 
     // Perusahaan
     Route::get('/perusahaan/dashboard', [HomeController::class, 'perusahaanDashboard'])->name('perusahaan.dashboard');

@@ -611,7 +611,7 @@ class AdminController extends Controller
         return view('admin.perusahaan.index', compact('perusahaans'));
     }
 
-    public function perusahaanCreate()
+    public function perusahaanCreate(Request $request)
     {
         $this->authorizeManage();
 
@@ -619,6 +619,14 @@ class AdminController extends Controller
             'perusahaan' => new Perusahaan([
                 'jenis_mitra' => 'perusahaan',
                 'status_verifikasi' => 'disetujui',
+                'nama_perusahaan' => $request->query('nama'),
+                'bidang_usaha' => $request->query('bidang'),
+                'kota' => $request->query('kota'),
+                'alamat' => $request->query('alamat'),
+                'nama_pic' => $request->query('pic'),
+                'jabatan_pic' => $request->query('jabatan'),
+                'no_pic' => $request->query('telp'),
+                'email_pic' => $request->query('email'),
             ]),
         ]);
     }
@@ -741,7 +749,7 @@ class AdminController extends Controller
             'jabatan_pic' => ['nullable', 'string', 'max:100'],
             'no_pic' => ['nullable', 'string', 'max:30'],
             'email_pic' => ['nullable', 'email', 'max:150'],
-            'status_verifikasi' => ['required', 'in:menunggu,disetujui,ditolak'],
+            'status_verifikasi' => ['required', 'in:pending,disetujui,ditolak'],
             'user_email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($userId)],
             'user_phone' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],

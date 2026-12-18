@@ -74,7 +74,7 @@
                 <label class="label">Status Verifikasi BKK <span class="text-rose-600">*</span></label>
                 <select name="status_verifikasi" required class="input">
                     <option value="disetujui" @selected(old('status_verifikasi', $perusahaan->status_verifikasi) === 'disetujui')>Disetujui</option>
-                    <option value="menunggu" @selected(old('status_verifikasi', $perusahaan->status_verifikasi) === 'menunggu')>Menunggu</option>
+                    <option value="pending" @selected(old('status_verifikasi', $perusahaan->status_verifikasi) === 'pending')>Menunggu</option>
                     <option value="ditolak" @selected(old('status_verifikasi', $perusahaan->status_verifikasi) === 'ditolak')>Ditolak</option>
                 </select>
             </div>
