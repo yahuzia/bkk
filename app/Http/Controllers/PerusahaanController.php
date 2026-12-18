@@ -73,9 +73,18 @@ class PerusahaanController extends Controller
             ->latest()
             ->get(['id', 'judul', 'jurusan_id', 'kualifikasi', 'deskripsi', 'lokasi']);
 
-        $selectedLowongan = $request->filled('lowongan_id')
-            ? $activeLowongans->firstWhere('id', (int) $request->lowongan_id)
-            : null;
+        $isManualMode = $request->query('mode') === 'manual';
+        $hasManualFilters = $request->anyFilled(['q', 'lowongan_id', 'jurusan_id', 'status', 'tahun_lulus', 'hanya_sertifikat']);
+
+        $autoMatchedLatest = false;
+        if ($request->filled('lowongan_id')) {
+            $selectedLowongan = $activeLowongans->firstWhere('id', (int) $request->lowongan_id);
+        } elseif (! $isManualMode && ! $hasManualFilters && $activeLowongans->isNotEmpty()) {
+            $selectedLowongan = $activeLowongans->first();
+            $autoMatchedLatest = true;
+        } else {
+            $selectedLowongan = null;
+        }
 
         $matched = $matcher->match([
             'q' => $request->input('q'),
@@ -103,7 +112,8 @@ class PerusahaanController extends Controller
             'jurusans',
             'perusahaan',
             'activeLowongans',
-            'selectedLowongan'
+            'selectedLowongan',
+            'autoMatchedLatest'
         ));
     }
 

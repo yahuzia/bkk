@@ -11,6 +11,15 @@
     <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Buat Lowongan</span></a>
 </div>
 
+@if(session('matched_lowongan_id'))
+    <div class="mb-4 rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-brand-900">
+        <span><i class="fas fa-magic text-brand-600 mr-1.5"></i>Lowongan aktif! Sistem langsung menyortir alumni yang CV-nya paling sesuai di Talent Pool.</span>
+        <a href="{{ route('perusahaan.talent-pool', ['lowongan_id' => session('matched_lowongan_id')]) }}" class="btn-primary py-1.5 px-3 text-xs">
+            Lihat Kandidat Cocok &rarr;
+        </a>
+    </div>
+@endif
+
 <div class="card mb-4">
     <form method="GET" class="grid grid-cols-1 md:grid-cols-4 gap-3">
         <input class="input md:col-span-2" name="q" value="{{ request('q') }}" placeholder="Cari judul lowongan atau lokasi...">
@@ -63,6 +72,9 @@
                                     {{ $l->status === 'aktif' ? 'Tutup' : 'Tayangkan' }}
                                 </button>
                             </form>
+                            @if($l->status === 'aktif')
+                                <a class="text-emerald-700 hover:underline" href="{{ route('perusahaan.talent-pool', ['lowongan_id' => $l->id]) }}">Kandidat Cocok</a>
+                            @endif
                             <a class="text-brand-600 hover:underline" href="{{ route('perusahaan.lowongan.edit', $l) }}">Edit</a>
                             <form method="POST" action="{{ route('perusahaan.lowongan.extend', $l) }}" class="inline">
                                 @csrf

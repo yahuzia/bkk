@@ -9,6 +9,7 @@
         <p class="text-sm text-slate-600">Tinjau CV, sertifikat kompetensi, ubah status serentak (aksi massal), atau ekspor daftar pelamar.</p>
     </div>
     <div class="flex flex-wrap gap-2">
+        <a href="{{ route('perusahaan.talent-pool', ['lowongan_id' => $lowongan->id]) }}" class="btn-primary text-xs"><i class="fas fa-magic"></i><span>Kandidat Cocok (Talent Pool)</span></a>
         <a href="{{ route('perusahaan.lowongan.pelamar.export', $lowongan) }}" class="btn-secondary text-xs"><i class="fas fa-file-csv"></i><span>Ekspor CSV</span></a>
         <a href="{{ route('perusahaan.lowongan.pelamar.export', [$lowongan, 'format' => 'xls']) }}" class="btn-secondary text-xs"><i class="fas fa-file-excel"></i><span>Ekspor Excel</span></a>
         <a href="{{ route('perusahaan.lowongan.index') }}" class="btn-secondary text-xs">Kembali</a>

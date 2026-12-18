@@ -20,7 +20,7 @@
                 <select class="input" name="lowongan_id">
                     <option value="">-- Tidak dipilih / Cari manual --</option>
                     @foreach($activeLowongans as $al)
-                        <option value="{{ $al->id }}" @selected(request('lowongan_id') == $al->id)>{{ $al->judul }}</option>
+                        <option value="{{ $al->id }}" @selected(($selectedLowongan?->id) == $al->id)>{{ $al->judul }}</option>
                     @endforeach
                 </select>
             </div>
@@ -57,16 +57,39 @@
                 <input type="checkbox" name="hanya_sertifikat" value="1" class="rounded border-slate-300 text-brand-600" @checked(request()->boolean('hanya_sertifikat'))>
                 <span>Prioritaskan / tampilkan hanya yang memiliki sertifikat kompetensi</span>
             </label>
-            @if(request()->anyFilled(['q', 'lowongan_id', 'jurusan_id', 'status', 'tahun_lulus', 'hanya_sertifikat']))
-                <a href="{{ route('perusahaan.talent-pool') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline">Reset Filter</a>
+            @if(request()->anyFilled(['q', 'lowongan_id', 'jurusan_id', 'status', 'tahun_lulus', 'hanya_sertifikat']) || $selectedLowongan)
+                <a href="{{ route('perusahaan.talent-pool', ['mode' => 'manual']) }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline">Mode Cari Bebas (Semua Kandidat)</a>
             @endif
         </div>
     </form>
+
+    @if($activeLowongans->isNotEmpty())
+        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs">
+            <span class="font-semibold text-slate-600">Sortir Cepat Lowongan:</span>
+            @foreach($activeLowongans as $al)
+                <a href="{{ route('perusahaan.talent-pool', ['lowongan_id' => $al->id]) }}"
+                   class="px-2.5 py-1 rounded-lg border font-medium transition {{ ($selectedLowongan?->id) === $al->id ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-700 border-slate-200 hover:border-brand-300' }}">
+                    {{ $al->judul }}
+                </a>
+            @endforeach
+            <a href="{{ route('perusahaan.talent-pool', ['mode' => 'manual']) }}"
+               class="px-2.5 py-1 rounded-lg border font-medium transition {{ !$selectedLowongan ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
+                Semua Kandidat (Manual)
+            </a>
+        </div>
+    @endif
 </div>
 
 @if($selectedLowongan)
-    <div class="mb-4 rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 text-xs text-brand-900">
-        Menampilkan kandidat yang dicocokkan otomatis dengan lowongan: <strong>{{ $selectedLowongan->judul }}</strong>
+    <div class="mb-4 rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 text-xs text-brand-900 flex flex-wrap items-center justify-between gap-2">
+        <span>
+            @if(!empty($autoMatchedLatest))
+                <strong>Otomatis disortir</strong> berdasarkan lowongan aktif terbaru Anda: <strong>{{ $selectedLowongan->judul }}</strong>.
+            @else
+                Menampilkan kandidat yang dicocokkan otomatis dengan lowongan: <strong>{{ $selectedLowongan->judul }}</strong>.
+            @endif
+        </span>
+        <a href="{{ route('perusahaan.talent-pool', ['mode' => 'manual']) }}" class="font-semibold text-brand-700 hover:underline">Tampilkan Semua Tanpa Sortir Lowongan</a>
     </div>
 @endif
 

@@ -236,8 +236,12 @@ class LowonganController extends Controller
                 return back()->with('error', 'Perusahaan Anda belum diverifikasi staf BKK sehingga lowongan belum dapat ditayangkan.');
             }
             $lowongan->update(['status' => 'aktif']);
+            $notifiedCount = $this->notifyMatchingAlumni($lowongan);
+            $extra = $notifiedCount > 0 ? " {$notifiedCount} alumni dengan CV cocok telah dinotifikasikan." : '';
 
-            return back()->with('success', 'Lowongan berhasil ditayangkan ke halaman publik.');
+            return back()
+                ->with('success', 'Lowongan berhasil ditayangkan ke halaman publik.' . $extra)
+                ->with('matched_lowongan_id', $lowongan->id);
         }
 
         $lowongan->update(['status' => 'ditutup']);
@@ -429,13 +433,75 @@ class LowonganController extends Controller
         }
         unset($data['brosur']);
 
+        $wasActive = $lowongan->exists && $lowongan->status === 'aktif';
         $data['perusahaan_id'] = $perusahaan->id;
         $data['dibuat_oleh'] = Auth::id();
         $data['sumber'] = 'perusahaan';
         $lowongan->fill($data)->save();
         ActivityLog::record($lowongan->wasRecentlyCreated ? 'lowongan_buat' : 'lowongan_update', 'Lowongan: '.$lowongan->judul, $lowongan);
 
-        return redirect()->route('perusahaan.lowongan.index')->with('success', 'Lowongan disimpan.'.$pendingNotice);
+        $matchNotice = '';
+        $matchedLowonganId = null;
+        if ($lowongan->status === 'aktif' && ! $wasActive) {
+            $notifiedCount = $this->notifyMatchingAlumni($lowongan);
+            $matchedLowonganId = $lowongan->id;
+            if ($notifiedCount > 0) {
+                $matchNotice = " Sistem otomatis memberitahu {$notifiedCount} alumni yang CV-nya cocok.";
+            }
+        }
+
+        $redirect = redirect()->route('perusahaan.lowongan.index')
+            ->with('success', 'Lowongan disimpan.'.$pendingNotice.$matchNotice);
+
+        return $matchedLowonganId ? $redirect->with('matched_lowongan_id', $matchedLowonganId) : $redirect;
+    }
+
+    private function notifyMatchingAlumni(Lowongan $lowongan): int
+    {
+        $lowongan->loadMissing('perusahaan:id,nama_perusahaan');
+        $matcher = app(TalentMatcherService::class);
+        $appliedIds = Lamaran::where('lowongan_id', $lowongan->id)->pluck('alumni_id')->flip();
+
+        $candidates = $matcher->match(['lowongan' => $lowongan])
+            ->filter(function (Alumni $a) use ($appliedIds) {
+                return ($a->match_score ?? 0) >= 65
+                    && ($a->status === 'belum_bekerja' || $a->is_siswa_kelas_12)
+                    && $a->user_id
+                    && ! $appliedIds->has($a->id);
+            })
+            ->take(50);
+
+        if ($candidates->isEmpty()) {
+            return 0;
+        }
+
+        $now = now();
+        $userMorph = (new User())->getMorphClass();
+        $companyName = $lowongan->perusahaan?->nama_perusahaan ?? 'Mitra BKK';
+        $targetUrl = route('lowongan.show', $lowongan);
+
+        $rows = [];
+        foreach ($candidates as $a) {
+            $rows[] = [
+                'id' => \Illuminate\Support\Str::uuid()->toString(),
+                'type' => BkkNotification::class,
+                'notifiable_type' => $userMorph,
+                'notifiable_id' => $a->user_id,
+                'data' => json_encode([
+                    'title' => "Lowongan Cocok dengan CV Anda ({$a->match_score}%)",
+                    'message' => "{$companyName} membuka posisi '{$lowongan->judul}' yang sesuai dengan profil & CV Anda.",
+                    'url' => $targetUrl,
+                    'category' => 'info',
+                ]),
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        \Illuminate\Support\Facades\DB::table('notifications')->insert($rows);
+
+        return count($rows);
     }
 
     // ADMIN
