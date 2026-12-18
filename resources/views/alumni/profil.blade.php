@@ -159,10 +159,9 @@
 
             <div class="pt-4 border-t border-slate-100 space-y-2">
                 <h2 class="text-xs font-bold uppercase tracking-wider text-brand-700 mb-2">4. Pengaturan Privasi</h2>
-                <label class="flex items-center gap-2.5 text-sm text-slate-700">
-                    <input type="checkbox" name="izin_tampil_perusahaan" value="1" class="rounded border-slate-300 text-brand-600" {{ old('izin_tampil_perusahaan', $alumni->izin_tampil_perusahaan) ? 'checked' : '' }}>
-                    <span>Izinkan profil saya tampil di Talent Pool perusahaan mitra terverifikasi.</span>
-                </label>
+                <p class="text-xs text-slate-600">
+                    Profil, keahlian, dan CV Anda otomatis direkomendasikan sistem kepada perusahaan mitra resmi BKK saat status Anda <strong>Belum Bekerja</strong> atau <strong>Siswa Kelas 12</strong> (data penghasilan tetap dirahasiakan).
+                </p>
                 <label class="flex items-center gap-2.5 text-sm text-slate-700">
                     <input type="checkbox" name="izin_penghasilan" value="1" class="rounded border-slate-300 text-brand-600" {{ old('izin_penghasilan', $alumni->izin_penghasilan) ? 'checked' : '' }}>
                     <span>Izinkan data penghasilan digunakan dalam laporan agregat sekolah/dinas (tetap tidak ditampilkan ke perusahaan).</span>

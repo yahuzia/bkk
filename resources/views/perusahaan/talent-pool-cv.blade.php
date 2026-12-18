@@ -28,18 +28,20 @@
             </a>
         </div>
 
-        @if(($activeLowongans ?? collect())->isNotEmpty())
-            <form method="POST" action="{{ route('perusahaan.talent-pool.invite', $alumni) }}" class="flex flex-wrap items-center gap-2 text-xs">
-                @csrf
-                <select name="lowongan_id" class="input py-1.5 w-48 text-xs" required>
+        <form method="POST" action="{{ route('perusahaan.talent-pool.invite', $alumni) }}" class="flex flex-wrap items-center gap-2 text-xs">
+            @csrf
+            @if(($activeLowongans ?? collect())->isNotEmpty())
+                <select name="lowongan_id" class="input py-1.5 w-48 text-xs">
+                    <option value="">-- Tawaran Langsung --</option>
                     @foreach($activeLowongans as $al)
                         <option value="{{ $al->id }}">{{ $al->judul }}</option>
                     @endforeach
                 </select>
-                <input name="pesan" class="input py-1.5 w-44 text-xs" placeholder="Pesan undangan...">
-                <button type="submit" class="btn-primary py-1.5 px-3 text-xs"><i class="fas fa-paper-plane"></i><span>Undang Melamar</span></button>
-            </form>
-        @endif
+            @endif
+            <input name="posisi_tawaran" class="input py-1.5 w-40 text-xs" placeholder="Posisi tawaran (opsional)">
+            <input name="pesan" class="input py-1.5 w-44 text-xs" placeholder="Pesan undangan...">
+            <button type="submit" class="btn-primary py-1.5 px-3 text-xs"><i class="fas fa-paper-plane"></i><span>Undang / Tawarkan</span></button>
+        </form>
     </div>
 
     <div class="card print-plain">

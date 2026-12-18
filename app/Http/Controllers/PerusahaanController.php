@@ -13,8 +13,11 @@ use App\Models\PerusahaanMember;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\TalentMatcherService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -59,46 +62,55 @@ class PerusahaanController extends Controller
         return redirect()->route('perusahaan.dashboard')->with('success', 'Profil perusahaan berhasil diperbarui.');
     }
 
-    public function talentPool(Request $request)
+    public function talentPool(Request $request, TalentMatcherService $matcher)
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 404);
         abort_unless($perusahaan->status_verifikasi === 'disetujui', 403, 'Talent pool hanya tersedia untuk perusahaan terverifikasi.');
 
-        $q = Alumni::with(['user', 'jurusan', 'sertifikats'])
-            ->where('izin_tampil_perusahaan', true)
-            ->latest();
+        $activeLowongans = Lowongan::where('perusahaan_id', $perusahaan->id)
+            ->aktif()
+            ->latest()
+            ->get(['id', 'judul', 'jurusan_id', 'kualifikasi', 'deskripsi', 'lokasi']);
 
-        if ($request->filled('jurusan_id')) {
-            $q->where('jurusan_id', $request->jurusan_id);
-        }
-        if ($request->filled('tahun_lulus')) {
-            $q->where('tahun_lulus', $request->tahun_lulus);
-        }
-        if ($request->filled('status')) {
-            $q->where('status', $request->status);
-        }
-        if ($request->filled('q')) {
-            $term = $request->q;
-            $q->where(function ($w) use ($term) {
-                $w->where('pekerjaan', 'like', "%{$term}%")
-                    ->orWhere('keahlian', 'like', "%{$term}%")
-                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$term}%"));
-            });
-        }
+        $selectedLowongan = $request->filled('lowongan_id')
+            ? $activeLowongans->firstWhere('id', (int) $request->lowongan_id)
+            : null;
 
-        $alumnis = $q->paginate(12)->withQueryString();
+        $matched = $matcher->match([
+            'q' => $request->input('q'),
+            'lowongan' => $selectedLowongan,
+            'jurusan_id' => $request->input('jurusan_id'),
+            'status' => $request->input('status'),
+            'tahun_lulus' => $request->input('tahun_lulus'),
+            'hanya_sertifikat' => $request->boolean('hanya_sertifikat'),
+        ]);
+
+        $perPage = 12;
+        $page = Paginator::resolveCurrentPage() ?: 1;
+        $alumnis = (new LengthAwarePaginator(
+            $matched->forPage($page, $perPage)->values(),
+            $matched->count(),
+            $perPage,
+            $page,
+            ['path' => Paginator::resolveCurrentPath()]
+        ))->withQueryString();
+
         $jurusans = Jurusan::where('is_active', true)->orderBy('nama')->get();
-        $activeLowongans = Lowongan::where('perusahaan_id', $perusahaan->id)->aktif()->latest()->get(['id', 'judul']);
 
-        return view('perusahaan.talent-pool', compact('alumnis', 'jurusans', 'perusahaan', 'activeLowongans'));
+        return view('perusahaan.talent-pool', compact(
+            'alumnis',
+            'jurusans',
+            'perusahaan',
+            'activeLowongans',
+            'selectedLowongan'
+        ));
     }
 
     public function talentPoolCv(Request $request, Alumni $alumni)
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
-        abort_unless((bool) $alumni->izin_tampil_perusahaan, 403, 'Alumni ini tidak membuka izin tampil profil ke perusahaan.');
 
         $alumni->load(['user', 'jurusan', 'sertifikats']);
         $selectedSertifikats = $alumni->sertifikats;
@@ -112,7 +124,6 @@ class PerusahaanController extends Controller
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
-        abort_unless((bool) $alumni->izin_tampil_perusahaan, 403);
 
         $alumni->load(['user', 'jurusan', 'sertifikats']);
         $selectedSertifikats = $alumni->sertifikats;
@@ -128,31 +139,37 @@ class PerusahaanController extends Controller
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan && $perusahaan->status_verifikasi === 'disetujui', 403);
-        abort_unless((bool) $alumni->izin_tampil_perusahaan, 403);
 
         $data = $request->validate([
-            'lowongan_id' => ['required', 'integer'],
+            'lowongan_id' => ['nullable', 'integer'],
+            'posisi_tawaran' => ['required_without:lowongan_id', 'nullable', 'string', 'max:150'],
             'pesan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $lowongan = Lowongan::where('perusahaan_id', $perusahaan->id)
-            ->where('id', $data['lowongan_id'])
-            ->firstOrFail();
+        $lowongan = null;
+        if (! empty($data['lowongan_id'])) {
+            $lowongan = Lowongan::where('perusahaan_id', $perusahaan->id)
+                ->where('id', $data['lowongan_id'])
+                ->firstOrFail();
+        }
 
         $alumni->load('user');
+        $posisiLabel = $lowongan ? $lowongan->judul : ($data['posisi_tawaran'] ?? 'Posisi Industri');
         if ($alumni->user) {
-            $note = ! empty($data['pesan']) ? ' Pesan: '.$data['pesan'] : '';
+            $note = ! empty($data['pesan']) ? ' Pesan HRD: '.$data['pesan'] : '';
+            $targetUrl = $lowongan ? route('lowongan.show', $lowongan) : route('alumni.dashboard');
+            $title = $lowongan ? 'Undangan Melamar dari Mitra Industri' : 'Tawaran Kerja / Interview Langsung';
             $alumni->user->notify(new BkkNotification(
-                'Undangan Melamar dari Mitra Industri',
-                "{$perusahaan->nama_perusahaan} mengundang Anda melamar posisi '{$lowongan->judul}'.{$note}",
-                route('lowongan.show', $lowongan),
+                $title,
+                "{$perusahaan->nama_perusahaan} mengundang Anda untuk posisi '{$posisiLabel}'.{$note}",
+                $targetUrl,
                 'info'
             ));
         }
 
-        ActivityLog::record('undang_talent_pool', "{$perusahaan->nama_perusahaan} mengundang ".($alumni->user->name ?? 'alumni')." melamar ke {$lowongan->judul}.", $alumni);
+        ActivityLog::record('undang_talent_pool', "{$perusahaan->nama_perusahaan} mengundang ".($alumni->user->name ?? 'alumni')." untuk posisi {$posisiLabel}.", $alumni);
 
-        return back()->with('success', 'Undangan melamar berhasil dikirim ke '.($alumni->user->name ?? 'alumni').'.');
+        return back()->with('success', 'Undangan / tawaran kerja berhasil dikirim ke '.($alumni->user->name ?? 'alumni').'.');
     }
 
     public function teamIndex()

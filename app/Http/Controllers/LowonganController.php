@@ -14,6 +14,7 @@ use App\Models\Perusahaan;
 use App\Models\User;
 use App\Notifications\BkkNotification;
 use App\Services\ImageService;
+use App\Services\TalentMatcherService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -530,11 +531,11 @@ class LowonganController extends Controller
         return back()->with('success', $newStatus === 'aktif' ? 'Lowongan berhasil ditayangkan ke publik.' : 'Lowongan ditutup.');
     }
 
-    public function adminPelamar(Lowongan $lowongan)
+    public function adminPelamar(Lowongan $lowongan, TalentMatcherService $matcher)
     {
         $this->authorizeAdmin();
         $lowongan->load(['lamarans.alumni.user', 'lamarans.alumni.jurusan', 'perusahaan', 'recommendations.alumni.user', 'recommendations.alumni.jurusan']);
-        $kandidats = Alumni::with(['user', 'jurusan'])->orderBy('tahun_lulus', 'desc')->take(200)->get();
+        $kandidats = $matcher->match(['lowongan' => $lowongan])->take(200);
 
         return view('admin.lowongan.pelamar', compact('lowongan', 'kandidats'));
     }

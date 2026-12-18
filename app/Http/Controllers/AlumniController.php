@@ -80,7 +80,6 @@ class AlumniController extends Controller
             'kontak_darurat_nama' => ['nullable', 'string', 'max:100'],
             'kontak_darurat_hubungan' => ['nullable', 'string', 'max:50'],
             'kontak_darurat_telepon' => ['nullable', 'string', 'max:20'],
-            'izin_tampil_perusahaan' => ['nullable', 'boolean'],
             'izin_penghasilan' => ['nullable', 'boolean'],
         ]);
 
@@ -118,7 +117,6 @@ class AlumniController extends Controller
             'kontak_darurat_nama' => $validated['kontak_darurat_nama'] ?? null,
             'kontak_darurat_hubungan' => $validated['kontak_darurat_hubungan'] ?? null,
             'kontak_darurat_telepon' => $validated['kontak_darurat_telepon'] ?? null,
-            'izin_tampil_perusahaan' => $request->boolean('izin_tampil_perusahaan'),
             'izin_penghasilan' => $request->boolean('izin_penghasilan'),
         ]);
 

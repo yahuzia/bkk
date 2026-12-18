@@ -135,8 +135,7 @@ class SertifikatController extends Controller
         $isAdmin = $user->hasAnyRole(['admin', 'staff_bkk']);
         $isApplicantCompany = false;
         if ($perusahaan = $user->resolvePerusahaan()) {
-            $isTalentPoolAllowed = $perusahaan->status_verifikasi === 'disetujui'
-                && (bool) ($sertifikat->alumni?->izin_tampil_perusahaan);
+            $isTalentPoolAllowed = $perusahaan->status_verifikasi === 'disetujui';
             $isApplicantCompany = $isTalentPoolAllowed
                 || Lamaran::where('alumni_id', $sertifikat->alumni_id)
                     ->whereHas('lowongan', fn ($q) => $q->where('perusahaan_id', $perusahaan->id))

@@ -21,9 +21,9 @@
     <form method="POST" action="{{ route('admin.lowongan.rekomendasi', $lowongan) }}" class="grid grid-cols-1 md:grid-cols-4 gap-3">
         @csrf
         <select name="alumni_id" class="input text-xs md:col-span-2" required>
-            <option value="">-- Pilih Alumni / Calon Lulusan --</option>
+            <option value="">-- Pilih Alumni / Calon Lulusan (Diurutkan Kecocokan CV) --</option>
             @foreach($kandidats as $k)
-                <option value="{{ $k->id }}">{{ $k->user->name ?? '-' }} ({{ $k->jurusan->kode ?? '-' }} &middot; {{ $k->tahun_lulus }})</option>
+                <option value="{{ $k->id }}">{{ $k->user->name ?? '-' }} ({{ $k->jurusan->kode ?? '-' }} &middot; {{ $k->tahun_lulus }} &middot; {{ $k->match_score ?? 0 }}% Cocok)</option>
             @endforeach
         </select>
         <input name="catatan" class="input text-xs" placeholder="Alasan rekomendasi (opsional)...">
