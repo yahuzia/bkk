@@ -87,6 +87,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/alumni-import/preview', [AdminController::class, 'alumniImportPreview'])->name('admin.alumni.import.preview');
     Route::post('/admin/alumni-import/commit', [AdminController::class, 'alumniImportCommit'])->name('admin.alumni.import.commit');
     Route::post('/admin/alumni-promote-kelas12', [AdminController::class, 'alumniPromoteKelas12'])->name('admin.alumni.promote');
+    Route::post('/admin/alumni-verify-bulk', [AdminController::class, 'alumniVerifyBulk'])->name('admin.alumni.verify-bulk');
     Route::get('/admin/alumni/create', [AdminController::class, 'alumniCreate'])->name('admin.alumni.create');
     Route::post('/admin/alumni', [AdminController::class, 'alumniStore'])->name('admin.alumni.store');
     Route::get('/admin/alumni/{alumni}', [AdminController::class, 'alumniShow'])->name('admin.alumni.show');

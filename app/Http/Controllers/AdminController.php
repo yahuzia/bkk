@@ -353,6 +353,56 @@ class AdminController extends Controller
         return back()->with('success', "{$count} siswa kelas 12 berhasil diperbarui statusnya menjadi alumni.");
     }
 
+    public function alumniVerifyBulk(Request $request)
+    {
+        $this->authorizeManage();
+        $data = $request->validate(['tahun_lulus' => ['nullable', 'integer', 'min:1990', 'max:2100']]);
+
+        $q = Alumni::where('perlu_verifikasi_bkk', true);
+        if (! empty($data['tahun_lulus'])) {
+            $q->where('tahun_lulus', $data['tahun_lulus']);
+        }
+
+        $targets = $q->get(['id', 'user_id']);
+        if ($targets->isEmpty()) {
+            return back()->with('error', 'Tidak ada data alumni yang menunggu verifikasi' . (! empty($data['tahun_lulus']) ? ' pada tahun lulus ' . $data['tahun_lulus'] : '') . '.');
+        }
+
+        Alumni::whereIn('id', $targets->pluck('id'))->update([
+            'perlu_verifikasi_bkk' => false,
+            'verified_at' => now(),
+        ]);
+
+        $now = now();
+        $userMorph = (new User())->getMorphClass();
+        $notifRows = [];
+        foreach ($targets->pluck('user_id')->filter()->unique() as $uid) {
+            $notifRows[] = [
+                'id' => Str::uuid()->toString(),
+                'type' => BkkNotification::class,
+                'notifiable_type' => $userMorph,
+                'notifiable_id' => $uid,
+                'data' => json_encode([
+                    'title' => 'Data Alumni Terverifikasi BKK',
+                    'message' => 'Staf BKK telah memverifikasi status kelulusan akun Anda.',
+                    'url' => route('alumni.dashboard'),
+                    'category' => 'success',
+                ]),
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        if (! empty($notifRows)) {
+            DB::table('notifications')->insert($notifRows);
+        }
+
+        $count = $targets->count();
+        ActivityLog::record('verifikasi_alumni_massal', "Memverifikasi {$count} akun alumni secara massal" . (! empty($data['tahun_lulus']) ? " (angkatan {$data['tahun_lulus']})" : '') . '.');
+
+        return back()->with('success', "{$count} data alumni berhasil diverifikasi oleh BKK.");
+    }
+
     private function authorizeContactAccess(Alumni $alumni): void
     {
         $user = Auth::user();

@@ -41,6 +41,19 @@
     </form>
 </div>
 
+@if(($unverifiedCount ?? 0) > 0 && auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+<div class="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="text-sm text-amber-950">
+        Terdapat <strong>{{ $unverifiedCount }}</strong> alumni mendaftar tanpa NIS/NISN (<strong>Perlu Verifikasi BKK</strong>). Anda bisa verifikasi massal berdasarkan tahun lulus atau klik <em>Verifikasi</em> per baris.
+    </div>
+    <form method="POST" action="{{ route('admin.alumni.verify-bulk') }}" class="flex items-center gap-2" onsubmit="return confirm('Verifikasi alumni bertanda Perlu Verifikasi?')">
+        @csrf
+        <input type="number" name="tahun_lulus" placeholder="Tahun (opsional)" class="input py-1.5 text-xs w-32 bg-white">
+        <button type="submit" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shrink-0 transition">Verifikasi Alumni</button>
+    </form>
+</div>
+@endif
+
 @if(($kelas12Count ?? 0) > 0 && auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
 <div class="mb-6 bg-brand-50 border border-brand-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div class="text-sm text-brand-900">
@@ -66,6 +79,9 @@
                     <td class="py-2 pr-3">
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="font-medium text-gray-900">{{ $a->user->name ?? '-' }}</span>
+                            @if($a->is_siswa_kelas_12)
+                                <span class="badge badge-blue text-[10px]">Siswa Kelas 12</span>
+                            @endif
                             @if($a->perlu_verifikasi_bkk)
                                 <span class="badge badge-amber text-[10px]">Perlu Verifikasi</span>
                             @endif
@@ -80,6 +96,12 @@
                         <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
                             <a class="text-blue-600 hover:underline" href="{{ route('admin.alumni.show', $a) }}">Detail</a>
                             @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+                                @if($a->perlu_verifikasi_bkk)
+                                    <form method="POST" action="{{ route('admin.alumni.verify', $a) }}" class="inline">
+                                        @csrf
+                                        <button type="submit" class="text-emerald-700 font-semibold hover:underline">Verifikasi</button>
+                                    </form>
+                                @endif
                                 <a class="text-amber-600 hover:underline" href="{{ route('admin.alumni.edit', $a) }}">Edit</a>
                                 <form method="POST" action="{{ route('admin.alumni.destroy', $a) }}" class="inline" onsubmit="return confirm('Hapus data alumni {{ addslashes($a->user?->name ?? 'ini') }}? Akun loginnya akan dinonaktifkan.')">
                                     @csrf
