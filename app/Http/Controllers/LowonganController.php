@@ -314,6 +314,7 @@ class LowonganController extends Controller
                 'status' => $data['status'],
                 'dijadwalkan_wawancara' => $request->filled('dijadwalkan_wawancara') ? $data['dijadwalkan_wawancara'] : $lam->dijadwalkan_wawancara,
                 'catatan' => $request->filled('catatan') ? $data['catatan'] : $lam->catatan,
+                'diproses_oleh' => Auth::id(),
             ]);
             if ($data['status'] === 'diterima') {
                 $this->syncAcceptedPlacement($lam->fresh(['alumni', 'lowongan.perusahaan']));
@@ -375,6 +376,7 @@ class LowonganController extends Controller
             'catatan' => ['nullable', 'string', 'max:1000'],
             'dijadwalkan_wawancara' => ['nullable', 'date'],
         ]);
+        $data['diproses_oleh'] = Auth::id();
         $lamaran->update($data);
         if ($data['status'] === 'diterima') {
             $this->syncAcceptedPlacement($lamaran->fresh(['alumni', 'lowongan.perusahaan']));
@@ -706,6 +708,7 @@ class LowonganController extends Controller
             'catatan' => ['nullable', 'string', 'max:1000'],
             'dijadwalkan_wawancara' => ['nullable', 'date'],
         ]);
+        $data['diproses_oleh'] = Auth::id();
         $lamaran->update($data);
         if ($data['status'] === 'diterima') {
             $this->syncAcceptedPlacement($lamaran->fresh(['alumni', 'lowongan.perusahaan']));

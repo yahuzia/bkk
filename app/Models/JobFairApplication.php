@@ -18,11 +18,20 @@ class JobFairApplication extends Model
         'nomor_antrean',
         'scanned_at',
         'notified_ready_at',
+        'skor_komunikasi',
+        'skor_teknis',
+        'skor_sikap',
+        'skor_rata_rata',
+        'rekomendasi_hasil',
+        'dinilai_oleh',
+        'dinilai_pada',
     ];
 
     protected $casts = [
         'scanned_at' => 'datetime',
         'notified_ready_at' => 'datetime',
+        'dinilai_pada' => 'datetime',
+        'skor_rata_rata' => 'decimal:2',
     ];
 
     public function jobFair()
@@ -48,6 +57,31 @@ class JobFairApplication extends Model
     public function lamaran()
     {
         return $this->belongsTo(Lamaran::class);
+    }
+
+    public function interviewer()
+    {
+        return $this->belongsTo(User::class, 'dinilai_oleh');
+    }
+
+    public function getRekomendasiLabelAttribute(): string
+    {
+        return match ($this->rekomendasi_hasil) {
+            'direkomendasikan' => 'Lolos / Direkomendasikan',
+            'cadangan' => 'Cadangan',
+            'tidak_cocok' => 'Tidak Cocok',
+            default => 'Belum Dinilai',
+        };
+    }
+
+    public function getRekomendasiBadgeClassAttribute(): string
+    {
+        return match ($this->rekomendasi_hasil) {
+            'direkomendasikan' => 'badge-green',
+            'cadangan' => 'badge-amber',
+            'tidak_cocok' => 'badge-red',
+            default => 'badge-slate',
+        };
     }
 
     public function getIsUmumAttribute(): bool

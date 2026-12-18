@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Alumni;
 use App\Models\EmployerEvaluation;
+use App\Models\JobFairApplication;
+use App\Models\JobFairCompany;
 use App\Models\Jurusan;
 use App\Models\Lamaran;
 use App\Models\Lowongan;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PerusahaanController extends Controller
 {
@@ -417,5 +420,150 @@ class PerusahaanController extends Controller
         ActivityLog::record('evaluasi_lulusan', "{$perusahaan->nama_perusahaan} mengisi evaluasi lulusan {$eval->nama_lulusan}.", $eval);
 
         return back()->with('success', 'Terima kasih! Evaluasi & survei kepuasan lulusan berhasil disimpan.');
+    }
+
+    public function laporanIndex(Request $request)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+
+        $data = $this->buildRecruitmentReportData($request, $perusahaan);
+
+        return view('perusahaan.laporan', $data);
+    }
+
+    public function laporanPdf(Request $request)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+
+        $data = $this->buildRecruitmentReportData($request, $perusahaan);
+
+        $pdf = Pdf::loadView('perusahaan.laporan-pdf', $data)->setPaper('a4', 'landscape');
+
+        return $pdf->download('laporan-rekrutmen-' . Str::slug($perusahaan->nama_perusahaan) . '-' . now()->format('Ymd') . '.pdf');
+    }
+
+    public function laporanExport(Request $request): StreamedResponse
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 404);
+
+        $data = $this->buildRecruitmentReportData($request, $perusahaan);
+        $lamarans = $data['lamarans'];
+        $columns = ['Lowongan', 'Pelamar', 'Jurusan', 'Tahun Lulus', 'Status Seleksi', 'Skor Wawancara', 'Hasil', 'Diproses Oleh', 'Tanggal Melamar', 'Catatan'];
+        $base = 'laporan-rekrutmen-' . Str::slug($perusahaan->nama_perusahaan) . '-' . now()->format('Ymd');
+
+        if ($request->query('format') === 'xls') {
+            return response()->streamDownload(function () use ($perusahaan, $lamarans, $columns) {
+                echo "\xEF\xBB\xBF<html><head><meta charset='UTF-8'></head><body>";
+                echo '<h3>Laporan Rekrutmen: ' . e($perusahaan->nama_perusahaan) . '</h3>';
+                echo '<table border="1"><thead><tr>';
+                foreach ($columns as $c) {
+                    echo '<th>' . e($c) . '</th>';
+                }
+                echo '</tr></thead><tbody>';
+                foreach ($lamarans as $lam) {
+                    echo '<tr>';
+                    foreach ([
+                        $lam->lowongan?->judul ?? '-',
+                        $lam->alumni?->user?->name ?? '-',
+                        $lam->alumni?->jurusan?->nama ?? '-',
+                        $lam->alumni?->tahun_lulus ?? '-',
+                        $lam->status_label,
+                        $lam->skor_wawancara ?? '-',
+                        $lam->rekomendasi_hasil ? ucfirst(str_replace('_', ' ', $lam->rekomendasi_hasil)) : '-',
+                        $lam->processor?->name ?? '-',
+                        optional($lam->created_at)->format('d/m/Y'),
+                        $lam->catatan ?? '',
+                    ] as $v) {
+                        echo '<td>' . e((string) $v) . '</td>';
+                    }
+                    echo '</tr>';
+                }
+                echo '</tbody></table></body></html>';
+            }, "{$base}.xls", ['Content-Type' => 'application/vnd.ms-excel; charset=UTF-8']);
+        }
+
+        return response()->streamDownload(function () use ($lamarans, $columns) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fputcsv($out, $columns);
+            foreach ($lamarans as $lam) {
+                fputcsv($out, [
+                    $lam->lowongan?->judul ?? '-',
+                    $lam->alumni?->user?->name ?? '-',
+                    $lam->alumni?->jurusan?->nama ?? '-',
+                    $lam->alumni?->tahun_lulus ?? '-',
+                    $lam->status_label,
+                    $lam->skor_wawancara ?? '-',
+                    $lam->rekomendasi_hasil ? ucfirst(str_replace('_', ' ', $lam->rekomendasi_hasil)) : '-',
+                    $lam->processor?->name ?? '-',
+                    optional($lam->created_at)->format('d/m/Y'),
+                    $lam->catatan ?? '',
+                ]);
+            }
+            fclose($out);
+        }, "{$base}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function buildRecruitmentReportData(Request $request, \App\Models\Perusahaan $perusahaan): array
+    {
+        $lowongans = Lowongan::where('perusahaan_id', $perusahaan->id)
+            ->latest()
+            ->get(['id', 'judul', 'status', 'tipe', 'created_at']);
+
+        $selectedLowonganId = $request->filled('lowongan_id') ? (int) $request->lowongan_id : null;
+        $selectedStatus = $request->input('status');
+
+        $lamaranQ = Lamaran::with(['lowongan:id,judul', 'alumni.user:id,name,email,phone', 'alumni.jurusan:id,kode,nama', 'processor:id,name'])
+            ->whereHas('lowongan', fn ($q) => $q->where('perusahaan_id', $perusahaan->id))
+            ->when($selectedLowonganId, fn ($q) => $q->where('lowongan_id', $selectedLowonganId))
+            ->when($selectedStatus, fn ($q) => $q->where('status', $selectedStatus))
+            ->latest();
+
+        $lamarans = $lamaranQ->get();
+        $stageCounts = $lamarans->countBy('status');
+
+        $perLowonganStats = Lowongan::where('perusahaan_id', $perusahaan->id)
+            ->withCount([
+                'lamarans',
+                'lamarans as proses_count' => fn ($q) => $q->whereIn('status', ['seleksi_berkas', 'tes', 'wawancara']),
+                'lamarans as diterima_count' => fn ($q) => $q->where('status', 'diterima'),
+                'lamarans as ditolak_count' => fn ($q) => $q->where('status', 'ditolak'),
+            ])
+            ->latest()
+            ->get();
+
+        $boothCompanies = JobFairCompany::with('jobFair:id,nama,tanggal_mulai')
+            ->where('perusahaan_id', $perusahaan->id)
+            ->latest()
+            ->get();
+
+        $walkInApps = JobFairApplication::with(['company.jobFair:id,nama', 'alumni.user:id,name', 'alumni.jurusan:id,kode', 'participant', 'interviewer:id,name'])
+            ->whereIn('job_fair_company_id', $boothCompanies->pluck('id'))
+            ->orderByRaw('COALESCE(skor_rata_rata, -1) DESC')
+            ->latest()
+            ->get();
+
+        $walkInSummary = [
+            'total' => $walkInApps->count(),
+            'dinilai' => $walkInApps->whereNotNull('skor_rata_rata')->count(),
+            'direkomendasikan' => $walkInApps->where('rekomendasi_hasil', 'direkomendasikan')->count(),
+            'cadangan' => $walkInApps->where('rekomendasi_hasil', 'cadangan')->count(),
+            'tidak_cocok' => $walkInApps->where('rekomendasi_hasil', 'tidak_cocok')->count(),
+        ];
+
+        return compact(
+            'perusahaan',
+            'lowongans',
+            'lamarans',
+            'stageCounts',
+            'perLowonganStats',
+            'walkInApps',
+            'walkInSummary',
+            'selectedLowonganId',
+            'selectedStatus'
+        );
     }
 }

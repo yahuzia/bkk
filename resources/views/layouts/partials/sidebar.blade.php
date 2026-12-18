@@ -209,6 +209,9 @@
             <a href="{{ route('perusahaan.jobfair.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.jobfair.*')) }}">
                 <i class="fas fa-calendar-check w-4 text-center"></i><span>Job Fair &amp; Antrean</span>
             </a>
+            <a href="{{ route('perusahaan.laporan.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.laporan.*')) }}">
+                <i class="fas fa-chart-bar w-4 text-center"></i><span>Laporan Rekrutmen</span>
+            </a>
             <a href="{{ route('perusahaan.akun.edit') }}" class="{{ $linkClass(request()->routeIs('perusahaan.akun.*')) }}">
                 <i class="fas fa-user-lock w-4 text-center"></i><span>Akun &amp; Password Saya</span>
             </a>

@@ -805,7 +805,7 @@ class JobFairController extends Controller
         return view('perusahaan.jobfair-index', compact('perusahaan', 'registrations', 'openEvents'));
     }
 
-    public function companyBoothShow(JobFair $jobfair)
+    public function companyBoothShow(Request $request, JobFair $jobfair)
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 403);
@@ -816,20 +816,51 @@ class JobFairController extends Controller
 
         $company->ensureQrToken();
 
-        $applications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'alumni.sertifikats', 'participant', 'lamaran'])
+        $allApplications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'alumni.sertifikats', 'participant', 'lamaran', 'interviewer'])
             ->where('job_fair_company_id', $company->id)
             ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
             ->latest()
             ->get();
 
-        $currentInterview = $applications->firstWhere('status', 'sedang_interview');
+        $currentInterview = $allApplications->firstWhere('status', 'sedang_interview');
         $queueStats = [
-            'menunggu' => $applications->where('status', 'menunggu')->count(),
-            'antre' => $applications->where('status', 'antre_interview')->count(),
-            'sedang' => $applications->where('status', 'sedang_interview')->count(),
-            'selesai' => $applications->where('status', 'selesai')->count(),
-            'total' => $applications->count(),
+            'menunggu' => $allApplications->where('status', 'menunggu')->count(),
+            'antre' => $allApplications->where('status', 'antre_interview')->count(),
+            'sedang' => $allApplications->where('status', 'sedang_interview')->count(),
+            'selesai' => $allApplications->where('status', 'selesai')->count(),
+            'direkomendasikan' => $allApplications->where('rekomendasi_hasil', 'direkomendasikan')->count(),
+            'total' => $allApplications->count(),
         ];
+
+        $applications = $allApplications->filter(function (JobFairApplication $app) use ($request) {
+            if ($request->filled('status') && $app->status !== $request->status) {
+                return false;
+            }
+            if ($request->filled('rekomendasi')) {
+                if ($request->rekomendasi === 'belum_dinilai') {
+                    if ($app->rekomendasi_hasil !== null) {
+                        return false;
+                    }
+                } elseif ($app->rekomendasi_hasil !== $request->rekomendasi) {
+                    return false;
+                }
+            }
+            if ($request->filled('q')) {
+                $term = mb_strtolower(trim($request->q));
+                $haystack = mb_strtolower($app->nama_pelamar . ' ' . $app->sub_judul_pelamar . ' ' . ($app->posisi_dilamar ?? ''));
+                if (! str_contains($haystack, $term)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        if ($request->query('sort') === 'skor') {
+            $applications = $applications->sortByDesc(fn ($a) => (float) ($a->skor_rata_rata ?? -1))->values();
+        } else {
+            $applications = $applications->values();
+        }
 
         return view('perusahaan.jobfair-stan', compact('perusahaan', 'jobfair', 'company', 'applications', 'currentInterview', 'queueStats'));
     }
@@ -1040,6 +1071,84 @@ class JobFairController extends Controller
         return back()->with('success', "Status peserta antrean #{$application->nomor_antrean} diperbarui menjadi {$application->status_label}.");
     }
 
+    public function companyBoothScore(Request $request, JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company.jobFair', 'company.perusahaan', 'alumni.user', 'participant', 'lamaran']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        $data = $request->validate([
+            'skor_komunikasi' => ['required', 'integer', 'min:1', 'max:5'],
+            'skor_teknis' => ['required', 'integer', 'min:1', 'max:5'],
+            'skor_sikap' => ['required', 'integer', 'min:1', 'max:5'],
+            'rekomendasi_hasil' => ['required', 'in:direkomendasikan,cadangan,tidak_cocok'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $avg = round(($data['skor_komunikasi'] + $data['skor_teknis'] + $data['skor_sikap']) / 3, 2);
+        $nextStatus = $data['rekomendasi_hasil'] === 'tidak_cocok' ? 'ditolak' : 'selesai';
+
+        $application->update([
+            'skor_komunikasi' => $data['skor_komunikasi'],
+            'skor_teknis' => $data['skor_teknis'],
+            'skor_sikap' => $data['skor_sikap'],
+            'skor_rata_rata' => $avg,
+            'rekomendasi_hasil' => $data['rekomendasi_hasil'],
+            'catatan' => $data['catatan'] ?? $application->catatan,
+            'status' => $nextStatus,
+            'dinilai_oleh' => Auth::id(),
+            'dinilai_pada' => now(),
+        ]);
+
+        if ($application->lamaran) {
+            $lamStatus = match ($data['rekomendasi_hasil']) {
+                'tidak_cocok' => 'ditolak',
+                'direkomendasikan' => $request->boolean('langsung_terima') ? 'diterima' : 'wawancara',
+                default => $application->lamaran->status,
+            };
+            $application->lamaran->update([
+                'status' => $lamStatus,
+                'catatan' => $data['catatan'] ?? $application->lamaran->catatan,
+                'diproses_oleh' => Auth::id(),
+                'skor_wawancara' => $avg,
+                'rekomendasi_hasil' => $data['rekomendasi_hasil'],
+            ]);
+        }
+
+        if ($application->alumni?->user) {
+            $label = $application->rekomendasi_label;
+            $application->alumni->user->notify(new BkkNotification(
+                'Hasil Walk-In Interview: ' . $perusahaan->nama_perusahaan,
+                "Penilaian Walk-In Interview Anda pada {$application->company->jobFair->nama} telah dicatat ({$label}).",
+                route('alumni.lamaran'),
+                $data['rekomendasi_hasil'] === 'tidak_cocok' ? 'warning' : 'success'
+            ));
+        }
+
+        if ($application->company) {
+            $this->notifyUpcomingWalkInQueue($application->company);
+        }
+
+        ActivityLog::record('nilai_walk_in', "Memberi nilai Walk-In ({$avg}/5 - {$application->rekomendasi_label}) untuk {$application->nama_pelamar}", $application);
+
+        return back()->with('success', "Penilaian {$application->nama_pelamar} tersimpan (Skor {$avg}/5 &bull; {$application->rekomendasi_label}).");
+    }
+
+    public function companyBoothSkip(JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company', 'alumni.user', 'participant']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        $note = trim(($application->catatan ? $application->catatan . ' | ' : '') . 'Dilewati (belum hadir saat dipanggil ' . now()->format('H:i') . ')');
+        $application->update([
+            'status' => 'menunggu',
+            'catatan' => \Illuminate\Support\Str::limit($note, 490, ''),
+        ]);
+
+        return back()->with('success', "{$application->nama_pelamar} dilewati sementara ke daftar Menunggu.");
+    }
+
     public function companyBoothApplicantCv(Request $request, JobFairApplication $application)
     {
         $perusahaan = Auth::user()->resolvePerusahaan();
@@ -1099,19 +1208,23 @@ class JobFairController extends Controller
             ->where('perusahaan_id', $perusahaan->id)
             ->firstOrFail();
 
-        $applications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'participant'])
+        $applications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'participant', 'interviewer'])
             ->where('job_fair_company_id', $company->id)
-            ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+            ->orderByRaw('COALESCE(skor_rata_rata, -1) DESC, COALESCE(nomor_antrean, 999999) ASC')
             ->latest()
             ->get();
 
         $base = 'antrean-stan-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $jobfair->nama).'-'.now()->format('Ymd');
-        $columns = ['No. Antrean', 'Kategori', 'Nama', 'Email', 'Telepon', 'Jurusan / Pendidikan', 'Posisi Dilamar', 'Status', 'Waktu Scan Stan', 'Catatan'];
+        $columns = [
+            'No. Antrean', 'Kategori', 'Nama', 'Email', 'Telepon', 'Jurusan / Pendidikan',
+            'Posisi Dilamar', 'Status', 'Komunikasi (1-5)', 'Teknis (1-5)', 'Sikap (1-5)',
+            'Rata-rata', 'Hasil Wawancara', 'Pewawancara', 'Waktu Scan Stan', 'Catatan',
+        ];
 
         if ($request->query('format') === 'xls') {
             return response()->streamDownload(function () use ($jobfair, $perusahaan, $applications, $columns) {
                 echo "\xEF\xBB\xBF<html><head><meta charset='UTF-8'></head><body>";
-                echo '<h3>Rekap Antrean Stan: '.e($perusahaan->nama_perusahaan).' &mdash; '.e($jobfair->nama).'</h3>';
+                echo '<h3>Rekap Antrean &amp; Hasil Wawancara Stan: '.e($perusahaan->nama_perusahaan).' &mdash; '.e($jobfair->nama).'</h3>';
                 echo '<table border="1"><thead><tr>';
                 foreach ($columns as $c) {
                     echo '<th>'.e($c).'</th>';
@@ -1128,6 +1241,12 @@ class JobFairController extends Controller
                         $app->sub_judul_pelamar,
                         $app->posisi_dilamar ?? '-',
                         $app->status_label,
+                        $app->skor_komunikasi ?? '-',
+                        $app->skor_teknis ?? '-',
+                        $app->skor_sikap ?? '-',
+                        $app->skor_rata_rata ?? '-',
+                        $app->rekomendasi_label,
+                        $app->interviewer?->name ?? '-',
                         optional($app->scanned_at)->format('d/m/Y H:i') ?? '-',
                         $app->catatan ?? '',
                     ] as $v) {
@@ -1153,12 +1272,46 @@ class JobFairController extends Controller
                     $app->sub_judul_pelamar,
                     $app->posisi_dilamar ?? '-',
                     $app->status_label,
+                    $app->skor_komunikasi ?? '-',
+                    $app->skor_teknis ?? '-',
+                    $app->skor_sikap ?? '-',
+                    $app->skor_rata_rata ?? '-',
+                    $app->rekomendasi_label,
+                    $app->interviewer?->name ?? '-',
                     optional($app->scanned_at)->format('d/m/Y H:i') ?? '-',
                     $app->catatan ?? '',
                 ]);
             }
             fclose($out);
         }, "{$base}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function companyBoothPdf(JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $company = JobFairCompany::where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail();
+
+        $applications = JobFairApplication::with(['alumni.user', 'alumni.jurusan', 'participant', 'interviewer'])
+            ->where('job_fair_company_id', $company->id)
+            ->orderByRaw('COALESCE(skor_rata_rata, -1) DESC, COALESCE(nomor_antrean, 999999) ASC')
+            ->get();
+
+        $summary = [
+            'total' => $applications->count(),
+            'dinilai' => $applications->whereNotNull('skor_rata_rata')->count(),
+            'direkomendasikan' => $applications->where('rekomendasi_hasil', 'direkomendasikan')->count(),
+            'cadangan' => $applications->where('rekomendasi_hasil', 'cadangan')->count(),
+            'tidak_cocok' => $applications->where('rekomendasi_hasil', 'tidak_cocok')->count(),
+        ];
+
+        $pdf = Pdf::loadView('perusahaan.jobfair-stan-pdf', compact('perusahaan', 'jobfair', 'company', 'applications', 'summary'))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download('laporan-walkin-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $jobfair->nama) . '.pdf');
     }
 
     /**

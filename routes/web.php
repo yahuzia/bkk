@@ -262,6 +262,9 @@ Route::middleware('auth')->group(function () {
     Route::put('/perusahaan/profil', [PerusahaanController::class, 'updateProfil'])->name('perusahaan.profil.update');
     Route::get('/perusahaan/akun', [PerusahaanController::class, 'accountEdit'])->name('perusahaan.akun.edit');
     Route::put('/perusahaan/akun', [PerusahaanController::class, 'accountUpdate'])->name('perusahaan.akun.update');
+    Route::get('/perusahaan/laporan', [PerusahaanController::class, 'laporanIndex'])->name('perusahaan.laporan.index');
+    Route::get('/perusahaan/laporan/pdf', [PerusahaanController::class, 'laporanPdf'])->name('perusahaan.laporan.pdf');
+    Route::get('/perusahaan/laporan/export', [PerusahaanController::class, 'laporanExport'])->name('perusahaan.laporan.export');
     Route::get('/perusahaan/lowongan', [LowonganController::class, 'perusahaanIndex'])->name('perusahaan.lowongan.index');
     Route::get('/perusahaan/lowongan/create', [LowonganController::class, 'perusahaanCreate'])->name('perusahaan.lowongan.create');
     Route::post('/perusahaan/lowongan', [LowonganController::class, 'perusahaanStore'])->name('perusahaan.lowongan.store');
@@ -294,9 +297,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/perusahaan/job-fair', [JobFairController::class, 'companyBoothList'])->name('perusahaan.jobfair.index');
     Route::get('/perusahaan/job-fair/{jobfair}/stan', [JobFairController::class, 'companyBoothShow'])->name('perusahaan.jobfair.stan');
     Route::get('/perusahaan/job-fair/{jobfair}/stan/export', [JobFairController::class, 'companyBoothExport'])->name('perusahaan.jobfair.stan.export');
+    Route::get('/perusahaan/job-fair/{jobfair}/stan/pdf', [JobFairController::class, 'companyBoothPdf'])->name('perusahaan.jobfair.stan.pdf');
     Route::post('/perusahaan/job-fair/{jobfair}/stan/scan', [JobFairController::class, 'companyBoothScan'])->name('perusahaan.jobfair.stan.scan');
     Route::post('/perusahaan/job-fair/{jobfair}/stan/call-next', [JobFairController::class, 'companyBoothCallNext'])->name('perusahaan.jobfair.stan.call-next');
     Route::post('/perusahaan/job-fair/lamaran/{application}/pass', [JobFairController::class, 'companyBoothPassStage'])->name('perusahaan.jobfair.application.pass');
+    Route::post('/perusahaan/job-fair/lamaran/{application}/nilai', [JobFairController::class, 'companyBoothScore'])->name('perusahaan.jobfair.application.score');
+    Route::post('/perusahaan/job-fair/lamaran/{application}/lewati', [JobFairController::class, 'companyBoothSkip'])->name('perusahaan.jobfair.application.skip');
     Route::patch('/perusahaan/job-fair/lamaran/{application}/status', [JobFairController::class, 'companyBoothUpdateStatus'])->name('perusahaan.jobfair.application.status');
     Route::get('/perusahaan/job-fair/lamaran/{application}/cv', [JobFairController::class, 'companyBoothApplicantCv'])->name('perusahaan.jobfair.application.cv');
     Route::get('/perusahaan/job-fair/lamaran/{application}/cv/download', [JobFairController::class, 'companyBoothApplicantCvDownload'])->name('perusahaan.jobfair.application.cv.download');
