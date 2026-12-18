@@ -317,7 +317,6 @@ class HomeController extends Controller
             ->get();
 
         $activeLowonganCount = Lowongan::aktif()->count();
-        $notifications = $user->unreadNotifications()->take(5)->get();
 
         return view('alumni.dashboard', compact(
             'alumni',
@@ -328,8 +327,7 @@ class HomeController extends Controller
             'recommendedJobs',
             'allActiveJobs',
             'activeLowonganCount',
-            'pendingOnboardingCount',
-            'notifications'
+            'pendingOnboardingCount'
         ));
     }
 
@@ -374,15 +372,12 @@ class HomeController extends Controller
             ->take(5)
             ->get();
 
-        $notifications = $user->unreadNotifications()->take(5)->get();
-
         return view('perusahaan.dashboard', compact(
             'perusahaan',
             'stats',
             'recentApplicants',
             'pendingOnboardingDocs',
-            'upcomingSchedules',
-            'notifications'
+            'upcomingSchedules'
         ));
     }
 }

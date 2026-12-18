@@ -32,21 +32,38 @@ class TracerInvitation extends Model
             return;
         }
 
-        $activePeriods = TracerPeriod::where('is_active', true)
+        $existingPeriodIds = static::where('alumni_id', $alumni->id)
+            ->pluck('tracer_period_id')
+            ->all();
+
+        $missingPeriods = TracerPeriod::where('is_active', true)
+            ->when(! empty($existingPeriodIds), fn ($q) => $q->whereNotIn('id', $existingPeriodIds))
             ->where(function ($q) use ($alumni) {
                 $q->whereNull('tahun_lulus_target');
                 if ($alumni->tahun_lulus) {
                     $q->orWhere('tahun_lulus_target', $alumni->tahun_lulus);
                 }
             })
-            ->get();
+            ->get(['id']);
 
-        foreach ($activePeriods as $period) {
-            static::firstOrCreate(
-                ['tracer_period_id' => $period->id, 'alumni_id' => $alumni->id],
-                ['token' => static::generateToken(), 'sent_at' => now()]
-            );
+        if ($missingPeriods->isEmpty()) {
+            return;
         }
+
+        $now = now();
+        $rows = [];
+        foreach ($missingPeriods as $period) {
+            $rows[] = [
+                'tracer_period_id' => $period->id,
+                'alumni_id' => $alumni->id,
+                'token' => static::generateToken(),
+                'sent_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        static::insertOrIgnore($rows);
     }
 
     public function getUrlAttribute(): string

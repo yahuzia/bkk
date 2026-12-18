@@ -8,11 +8,14 @@ use App\Models\Jurusan;
 use App\Models\TracerInvitation;
 use App\Models\TracerPeriod;
 use App\Models\TracerQuestion;
+use App\Models\User;
 use App\Notifications\BkkNotification;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TracerAdminController extends Controller
@@ -195,28 +198,59 @@ class TracerAdminController extends Controller
     public function generateInvitations(Request $r, TracerPeriod $period)
     {
         $this->authorizeManage();
-        $q = Alumni::with('user');
-        if ($period->tahun_lulus_target) {
-            $q->where('tahun_lulus', $period->tahun_lulus_target);
-        }
+        $existingAlumni = TracerInvitation::where('tracer_period_id', $period->id)
+            ->pluck('alumni_id')
+            ->flip();
+
+        $q = Alumni::select(['id', 'user_id'])
+            ->when($period->tahun_lulus_target, fn ($w) => $w->where('tahun_lulus', $period->tahun_lulus_target));
+
         $count = 0;
-        $q->chunk(200, function ($alumnis) use ($period, &$count) {
+        $userMorph = (new User())->getMorphClass();
+        $now = now();
+
+        $q->chunkById(200, function ($alumnis) use ($period, $existingAlumni, $userMorph, $now, &$count) {
+            $inviteRows = [];
+            $notifRows = [];
+
             foreach ($alumnis as $a) {
-                $inv = TracerInvitation::firstOrCreate(
-                    ['tracer_period_id' => $period->id, 'alumni_id' => $a->id],
-                    ['token' => TracerInvitation::generateToken(), 'sent_at' => now()]
-                );
-                if ($inv->wasRecentlyCreated) {
-                    $count++;
-                    if ($a->user) {
-                        $a->user->notify(new BkkNotification(
-                            'Undangan Tracer Study Aktif',
-                            "BKK mengundang Anda mengisi Tracer Study '{$period->nama}'. Buka halaman untuk mengisi langsung.",
-                            route('tracer.show', $inv->token),
-                            'info'
-                        ));
-                    }
+                if ($existingAlumni->has($a->id)) {
+                    continue;
                 }
+                $token = Str::random(48);
+                $inviteRows[] = [
+                    'tracer_period_id' => $period->id,
+                    'alumni_id' => $a->id,
+                    'token' => $token,
+                    'sent_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                if ($a->user_id) {
+                    $notifRows[] = [
+                        'id' => Str::uuid()->toString(),
+                        'type' => BkkNotification::class,
+                        'notifiable_type' => $userMorph,
+                        'notifiable_id' => $a->user_id,
+                        'data' => json_encode([
+                            'title' => 'Undangan Tracer Study Aktif',
+                            'message' => "BKK mengundang Anda mengisi Tracer Study '{$period->nama}'. Buka halaman untuk mengisi langsung.",
+                            'url' => route('tracer.show', $token),
+                            'category' => 'info',
+                        ]),
+                        'read_at' => null,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+                $count++;
+            }
+
+            if (! empty($inviteRows)) {
+                TracerInvitation::insertOrIgnore($inviteRows);
+            }
+            if (! empty($notifRows)) {
+                DB::table('notifications')->insert($notifRows);
             }
         });
         ActivityLog::record('tracer_invite', "Generate undangan tracer '{$period->nama}': $count baru.", $period);

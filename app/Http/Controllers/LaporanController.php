@@ -44,11 +44,11 @@ class LaporanController extends Controller
         $tracers = TracerPeriod::withCount(['invitations', 'invitations as filled_count' => fn ($q) => $q->whereNotNull('filled_at')])
             ->latest()
             ->get();
-        $totalAlumni = (clone $alumniQ)->count();
-        $totalBekerja = (clone $alumniQ)->where('status', 'bekerja')->count();
-        $totalKuliah = (clone $alumniQ)->where('status', 'kuliah')->count();
-        $totalWirausaha = (clone $alumniQ)->where('status', 'wirausaha')->count();
-        $totalBelum = (clone $alumniQ)->where('status', 'belum_bekerja')->count();
+        $totalAlumni = (int) $statusCounts->sum();
+        $totalBekerja = (int) ($statusCounts['bekerja'] ?? 0);
+        $totalKuliah = (int) ($statusCounts['kuliah'] ?? 0);
+        $totalWirausaha = (int) ($statusCounts['wirausaha'] ?? 0);
+        $totalBelum = (int) ($statusCounts['belum_bekerja'] ?? 0);
         $lowonganAktif = Lowongan::aktif()->count();
         $penempatan = Penempatan::when($kaprogJurusanId, fn ($q) => $q->whereHas('alumni', fn ($a) => $a->where('jurusan_id', $kaprogJurusanId)))->count();
 
@@ -116,16 +116,30 @@ class LaporanController extends Controller
 
     private function buildPklRecruitmentReport(?int $kaprogJurusanId): array
     {
-        $pkls = Pkl::with(['jurusan', 'perusahaan'])
+        $pkls = Pkl::select(['id', 'jurusan_id', 'perusahaan_id', 'nis', 'nama_siswa', 'nama_perusahaan'])
+            ->with(['jurusan:id,kode', 'perusahaan:id,nama_perusahaan'])
             ->when($kaprogJurusanId, fn ($q) => $q->where('jurusan_id', $kaprogJurusanId))
-            ->latest()
+            ->latest('id')
             ->get();
 
-        $penempatans = Penempatan::with(['alumni.user', 'perusahaan'])->get();
+        $pklNisList = $pkls->pluck('nis')
+            ->map(fn ($nis) => trim((string) $nis))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
         $byNis = [];
-        foreach ($penempatans as $p) {
-            if ($p->alumni?->nis) {
-                $byNis[trim($p->alumni->nis)] = $p;
+        if (! empty($pklNisList)) {
+            $penempatans = Penempatan::select(['id', 'alumni_id', 'perusahaan_id', 'nama_perusahaan', 'posisi'])
+                ->with(['alumni:id,nis', 'perusahaan:id,nama_perusahaan'])
+                ->whereHas('alumni', fn ($a) => $a->whereIn('nis', $pklNisList))
+                ->get();
+
+            foreach ($penempatans as $p) {
+                if ($p->alumni?->nis) {
+                    $byNis[trim($p->alumni->nis)] = $p;
+                }
             }
         }
 

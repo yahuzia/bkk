@@ -38,8 +38,11 @@ class TalentMatcherService
         $keywords = $this->extractKeywords($combinedText);
         $typedKeywords = $this->extractKeywords($rawQuery);
 
-        $query = Alumni::with(['user', 'jurusan', 'sertifikats'])
-            ->whereHas('user', fn ($u) => $u->where('is_active', true));
+        $query = Alumni::with([
+            'user:id,name,email,phone,is_active',
+            'jurusan:id,kode,nama',
+            'sertifikats:id,alumni_id,nama,jenis,penerbit',
+        ])->whereHas('user', fn ($u) => $u->where('is_active', true));
 
         if ($explicitJurusanId) {
             $query->where('jurusan_id', $explicitJurusanId);
@@ -54,7 +57,13 @@ class TalentMatcherService
             $query->has('sertifikats');
         }
 
-        $candidates = $query->latest()->get();
+        $limit = (empty($typedKeywords) && ! $explicitJurusanId && ! $statusFilter && ! $tahunFilter) ? 400 : 1200;
+
+        $candidates = $query
+            ->orderByRaw("CASE WHEN status = 'belum_bekerja' THEN 0 WHEN is_siswa_kelas_12 = 1 THEN 1 ELSE 2 END")
+            ->latest('id')
+            ->limit($limit)
+            ->get();
 
         $results = collect();
         foreach ($candidates as $alumni) {
