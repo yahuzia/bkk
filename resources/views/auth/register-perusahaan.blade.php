@@ -11,7 +11,7 @@
             <p class="text-sm text-slate-500 mt-1">Akun mitra (Perusahaan maupun LPK Penyaluran Luar Negeri) akan diverifikasi staf BKK sebelum program/lowongan dapat ditayangkan.</p>
         </div>
 
-        <form method="POST" action="{{ route('register.perusahaan') }}" class="space-y-5">
+        <form method="POST" action="{{ route('register.perusahaan') }}" enctype="multipart/form-data" class="space-y-5">
             @csrf
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
                 <label class="label mb-2">Jenis Mitra *</label>
@@ -88,6 +88,11 @@
                 <div>
                     <label class="label" for="no_pic">No. HP / WA PIC</label>
                     <input class="input" id="no_pic" name="no_pic" value="{{ old('no_pic') }}">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="label" for="logo">Logo Perusahaan / LPK <span class="text-xs font-normal text-slate-500">(Opsional saat daftar, diperlukan sebelum menayangkan lowongan)</span></label>
+                    <input class="input text-xs" type="file" id="logo" name="logo" accept="image/png,image/jpeg,image/webp">
+                    @error('logo')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="label" for="password">Password *</label>

@@ -11,7 +11,7 @@ class Perusahaan extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'user_id', 'nama_perusahaan', 'jenis_mitra', 'nib', 'nomor_izin_lpk', 'bidang_usaha',
+        'user_id', 'nama_perusahaan', 'logo_path', 'jenis_mitra', 'nib', 'nomor_izin_lpk', 'bidang_usaha',
         'negara_tujuan', 'alamat', 'kota', 'provinsi', 'website', 'nama_pic', 'jabatan_pic',
         'no_pic', 'email_pic', 'deskripsi', 'status_verifikasi', 'diverifikasi_pada', 'catatan_verifikasi',
         'mou_nomor', 'mou_mulai', 'mou_berakhir', 'mou_file_path',

@@ -27,6 +27,14 @@
                 Akun perusahaan berstatus <strong>{{ $perusahaan->status_label }}</strong>. Lowongan hanya dapat disimpan sebagai <strong>Draft</strong> sampai akun diverifikasi oleh staf BKK.
             </div>
         @endif
+        @if(isset($perusahaan) && empty($perusahaan->logo_path))
+            <div class="mb-5 bg-sky-50 border border-sky-200 text-sky-900 px-4 py-3 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2">
+                <span><strong>Logo perusahaan belum diunggah.</strong> Lowongan hanya dapat disimpan sebagai <strong>Draft</strong> hingga logo diunggah di Profil Perusahaan.</span>
+                @if(auth()->user()->isPerusahaanAdmin())
+                    <a href="{{ route('perusahaan.profil.edit') }}" class="font-semibold text-sky-700 underline">Upload Logo Sekarang</a>
+                @endif
+            </div>
+        @endif
 
         <form id="jobForm" method="POST" action="{{ $lowongan->exists ? route('perusahaan.lowongan.update', $lowongan) : route('perusahaan.lowongan.store') }}" enctype="multipart/form-data">
             @csrf @if($lowongan->exists) @method('PUT') @endif

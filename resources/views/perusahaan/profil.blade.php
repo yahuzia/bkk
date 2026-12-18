@@ -5,7 +5,7 @@
     <div class="card">
         <h2 class="text-2xl font-bold text-gray-900 mb-1">Profil Perusahaan</h2>
         <p class="text-gray-600 mb-6">Lengkapi profil agar staf BKK dapat memverifikasi perusahaan Anda.</p>
-        <form method="POST" action="{{ route('perusahaan.profil.update') }}">
+        <form method="POST" action="{{ route('perusahaan.profil.update') }}" enctype="multipart/form-data">
             @csrf @method('PUT')
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="md:col-span-2">
@@ -66,6 +66,21 @@
                 <div>
                     <label class="label">Email PIC</label>
                     <input class="input" type="email" name="email_pic" value="{{ old('email_pic', $perusahaan->email_pic) }}">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="label">Logo Perusahaan / LPK <span class="text-xs font-normal text-amber-700">(Diperlukan sebelum menayangkan lowongan kerja)</span></label>
+                    @if($perusahaan->logo_path)
+                        <div class="flex flex-wrap items-center gap-4 mb-2">
+                            <img src="{{ route('media.show', $perusahaan->logo_path) }}" alt="Logo {{ $perusahaan->nama_perusahaan }}" class="w-16 h-16 rounded-xl object-contain bg-white border border-slate-200 p-1">
+                            <label class="inline-flex items-center gap-2 text-xs text-rose-700">
+                                <input type="checkbox" name="remove_logo" value="1">
+                                <span>Hapus logo saat ini</span>
+                            </label>
+                        </div>
+                    @endif
+                    <input class="input text-xs" type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+                    <p class="text-[11px] text-slate-500 mt-1">Format JPG/PNG/WebP maks. 2 MB (otomatis dikompres ke WebP agar ringan). Akan tampil pada kartu lowongan kerja Anda.</p>
+                    @error('logo')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div class="md:col-span-2">
                     <label class="label">Deskripsi Perusahaan</label>

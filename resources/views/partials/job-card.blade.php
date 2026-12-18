@@ -1,5 +1,6 @@
 @php
     $companyName = $job->perusahaan->nama_perusahaan ?? 'BKK Sekolah';
+    $companyLogo = $job->perusahaan?->logo_path;
     $words = preg_split('/\s+/', trim($companyName));
     $initials = strtoupper(
         count($words) >= 2
@@ -12,9 +13,13 @@
     <div>
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-start gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl bg-brand-50 border border-brand-100 text-brand-700 font-extrabold text-xs flex items-center justify-center shrink-0">
-                    {{ $initials }}
-                </div>
+                @if($companyLogo)
+                    <img src="{{ route('media.show', $companyLogo) }}" alt="Logo {{ $companyName }}" class="w-10 h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0">
+                @else
+                    <div class="w-10 h-10 rounded-xl bg-brand-50 border border-brand-100 text-brand-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {{ $initials }}
+                    </div>
+                @endif
                 <div class="min-w-0">
                     <a href="{{ route('lowongan.show', $job) }}" class="text-base font-bold text-slate-900 hover:text-brand-600 block truncate">
                         {{ $job->judul }}

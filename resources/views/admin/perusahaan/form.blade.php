@@ -24,6 +24,7 @@
 
 <form method="POST"
       action="{{ $perusahaan->exists ? route('admin.perusahaan.update', $perusahaan) : route('admin.perusahaan.store') }}"
+      enctype="multipart/form-data"
       class="card space-y-6 max-w-4xl">
     @csrf
     @if($perusahaan->exists) @method('PUT') @endif
@@ -82,6 +83,19 @@
         <div class="mt-4">
             <label class="label">Alamat Lengkap</label>
             <textarea name="alamat" rows="2" class="input">{{ old('alamat', $perusahaan->alamat) }}</textarea>
+        </div>
+        <div class="mt-4">
+            <label class="label">Logo Perusahaan / LPK (Opsional, otomatis dikompres WebP)</label>
+            @if($perusahaan->logo_path)
+                <div class="flex flex-wrap items-center gap-4 mb-2">
+                    <img src="{{ route('media.show', $perusahaan->logo_path) }}" alt="Logo {{ $perusahaan->nama_perusahaan }}" class="w-16 h-16 rounded-xl object-contain bg-white border border-slate-200 p-1">
+                    <label class="inline-flex items-center gap-2 text-xs text-rose-700">
+                        <input type="checkbox" name="remove_logo" value="1">
+                        <span>Hapus logo saat ini</span>
+                    </label>
+                </div>
+            @endif
+            <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="input text-xs">
         </div>
         <div class="mt-4">
             <label class="label">Deskripsi Perusahaan</label>

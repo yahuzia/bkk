@@ -27,6 +27,21 @@
     </div>
 @endif
 
+@if($perusahaan && empty($perusahaan->logo_path))
+    <div class="mb-6 bg-sky-50 border border-sky-200 text-sky-900 px-4 py-3.5 rounded-xl text-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+            <i class="fas fa-image text-sky-600 mt-0.5"></i>
+            <div>
+                <div class="font-bold">Logo Perusahaan Belum Diunggah</div>
+                <p class="text-xs text-sky-800 mt-0.5">Unggah logo perusahaan Anda agar tampil menarik di kartu lowongan. Logo wajib dilengkapi sebelum lowongan dapat ditayangkan.</p>
+            </div>
+        </div>
+        @if(auth()->user()->isPerusahaanAdmin())
+            <a href="{{ route('perusahaan.profil.edit') }}" class="btn-primary py-1.5 px-3 text-xs">Upload Logo Sekarang</a>
+        @endif
+    </div>
+@endif
+
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <div class="card">
         <div class="flex items-center justify-between">

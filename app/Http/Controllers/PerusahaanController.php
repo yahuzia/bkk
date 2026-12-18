@@ -13,6 +13,7 @@ use App\Models\PerusahaanMember;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\ImageService;
 use App\Services\TalentMatcherService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class PerusahaanController extends Controller
@@ -55,7 +57,20 @@ class PerusahaanController extends Controller
             'no_pic' => ['nullable', 'string', 'max:30'],
             'email_pic' => ['nullable', 'email', 'max:255'],
             'deskripsi' => ['nullable', 'string', 'max:2000'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
+
+        unset($validated['logo']);
+        if ($request->boolean('remove_logo') && $perusahaan->logo_path) {
+            Storage::disk('public')->delete($perusahaan->logo_path);
+            $validated['logo_path'] = null;
+        }
+        if ($request->hasFile('logo')) {
+            if ($perusahaan->logo_path) {
+                Storage::disk('public')->delete($perusahaan->logo_path);
+            }
+            $validated['logo_path'] = app(ImageService::class)->storeAsWebp($request->file('logo'), 'company-logos', 'public', 400, 88)['path'];
+        }
 
         $perusahaan->update($validated);
 

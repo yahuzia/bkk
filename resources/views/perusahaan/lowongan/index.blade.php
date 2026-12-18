@@ -11,6 +11,15 @@
     <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Buat Lowongan</span></a>
 </div>
 
+@if($perusahaan && empty($perusahaan->logo_path))
+    <div class="mb-4 bg-sky-50 border border-sky-200 text-sky-900 px-4 py-3 rounded-xl text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3">
+        <span><i class="fas fa-image text-sky-600 mr-1.5"></i><strong>Logo perusahaan belum diunggah.</strong> Unggah logo di Profil Perusahaan agar lowongan Anda bisa ditayangkan dan tampil lebih profesional.</span>
+        @if(auth()->user()->isPerusahaanAdmin())
+            <a href="{{ route('perusahaan.profil.edit') }}" class="btn-primary py-1.5 px-3 text-xs">Upload Logo</a>
+        @endif
+    </div>
+@endif
+
 @if(session('matched_lowongan_id'))
     <div class="mb-4 rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-brand-900">
         <span><i class="fas fa-magic text-brand-600 mr-1.5"></i>Lowongan aktif! Sistem langsung menyortir alumni yang CV-nya paling sesuai di Talent Pool.</span>

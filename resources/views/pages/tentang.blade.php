@@ -208,9 +208,13 @@
                         $monogram = strtoupper(mb_substr(trim((string) $m->nama_perusahaan), 0, 2));
                     @endphp
                     <div class="border border-slate-200 rounded-xl p-4 bg-white hover:border-brand-200 transition-colors flex items-start gap-3.5">
-                        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                            {{ $monogram }}
-                        </div>
+                        @if($m->logo_path)
+                            <img src="{{ route('media.show', $m->logo_path) }}" alt="Logo {{ $m->nama_perusahaan }}" class="w-10 h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0">
+                        @else
+                            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                                {{ $monogram }}
+                            </div>
+                        @endif
                         <div class="min-w-0 flex-1">
                             <div class="font-bold text-slate-900 text-sm leading-snug">{{ $m->nama_perusahaan }}</div>
                             <div class="text-xs text-slate-500 mt-0.5 truncate">{{ $m->bidang_usaha ?? ($m->is_lpk ? 'LPK Penyaluran Luar Negeri' : 'Mitra Industri') }}</div>

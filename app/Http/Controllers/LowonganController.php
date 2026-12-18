@@ -221,7 +221,7 @@ class LowonganController extends Controller
         $perusahaan = Auth::user()->resolvePerusahaan();
         $lowongan->update([
             'batas_lamaran' => $base->copy()->addDays(14)->toDateString(),
-            'status' => ($perusahaan && $perusahaan->status_verifikasi === 'disetujui') ? 'aktif' : $lowongan->status,
+            'status' => ($perusahaan && $perusahaan->status_verifikasi === 'disetujui' && ! empty($perusahaan->logo_path)) ? 'aktif' : $lowongan->status,
         ]);
 
         return back()->with('success', 'Batas lamaran diperpanjang 14 hari.');
@@ -234,6 +234,9 @@ class LowonganController extends Controller
         if ($lowongan->status !== 'aktif') {
             if ($perusahaan && $perusahaan->status_verifikasi !== 'disetujui') {
                 return back()->with('error', 'Perusahaan Anda belum diverifikasi staf BKK sehingga lowongan belum dapat ditayangkan.');
+            }
+            if ($perusahaan && empty($perusahaan->logo_path)) {
+                return back()->with('error', 'Unggah logo perusahaan terlebih dahulu di Profil Perusahaan sebelum menayangkan lowongan.');
             }
             $lowongan->update(['status' => 'aktif']);
             $notifiedCount = $this->notifyMatchingAlumni($lowongan);
@@ -412,10 +415,13 @@ class LowonganController extends Controller
             $data['skema_biaya'] = null;
         }
 
-        // Aturan bisnis PRD (PRS-01): perusahaan harus diverifikasi sebelum menayangkan lowongan aktif
+        // Aturan bisnis PRD (PRS-01): perusahaan harus diverifikasi & punya logo sebelum menayangkan lowongan aktif
         if ($perusahaan->status_verifikasi !== 'disetujui' && $data['status'] === 'aktif') {
             $data['status'] = 'draft';
             $pendingNotice = ' Akun perusahaan belum diverifikasi, sehingga lowongan disimpan sebagai Draft.';
+        } elseif (empty($perusahaan->logo_path) && $data['status'] === 'aktif') {
+            $data['status'] = 'draft';
+            $pendingNotice = ' Logo perusahaan belum diunggah, sehingga lowongan disimpan sebagai Draft. Unggah logo di Profil Perusahaan untuk menayangkan.';
         } else {
             $pendingNotice = '';
         }

@@ -636,7 +636,7 @@ class AdminController extends Controller
         $this->authorizeManage();
         $data = $this->validatePerusahaanPayload($request);
 
-        $perusahaan = DB::transaction(function () use ($data) {
+        $perusahaan = DB::transaction(function () use ($request, $data) {
             $rawPassword = ! empty($data['password']) ? $data['password'] : Str::random(12);
             $user = User::create([
                 'name' => ! empty($data['nama_pic']) ? $data['nama_pic'] : $data['nama_perusahaan'],
@@ -652,6 +652,9 @@ class AdminController extends Controller
 
             $attrs = $this->perusahaanAttributes($data);
             $attrs['user_id'] = $user->id;
+            if ($request->hasFile('logo')) {
+                $attrs['logo_path'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('logo'), 'company-logos', 'public', 400, 88)['path'];
+            }
             if ($data['status_verifikasi'] === 'disetujui') {
                 $attrs['diverifikasi_pada'] = now();
             }
@@ -678,7 +681,7 @@ class AdminController extends Controller
         $this->authorizeManage();
         $data = $this->validatePerusahaanPayload($request, $perusahaan);
 
-        DB::transaction(function () use ($perusahaan, $data) {
+        DB::transaction(function () use ($request, $perusahaan, $data) {
             if ($perusahaan->user) {
                 $userPayload = [
                     'name' => ! empty($data['nama_pic']) ? $data['nama_pic'] : $data['nama_perusahaan'],
@@ -693,6 +696,16 @@ class AdminController extends Controller
             }
 
             $attrs = $this->perusahaanAttributes($data);
+            if ($request->boolean('remove_logo') && $perusahaan->logo_path) {
+                Storage::disk('public')->delete($perusahaan->logo_path);
+                $attrs['logo_path'] = null;
+            }
+            if ($request->hasFile('logo')) {
+                if ($perusahaan->logo_path) {
+                    Storage::disk('public')->delete($perusahaan->logo_path);
+                }
+                $attrs['logo_path'] = app(\App\Services\ImageService::class)->storeAsWebp($request->file('logo'), 'company-logos', 'public', 400, 88)['path'];
+            }
             if ($data['status_verifikasi'] === 'disetujui' && ! $perusahaan->diverifikasi_pada) {
                 $attrs['diverifikasi_pada'] = now();
             }
@@ -750,6 +763,7 @@ class AdminController extends Controller
             'no_pic' => ['nullable', 'string', 'max:30'],
             'email_pic' => ['nullable', 'email', 'max:150'],
             'status_verifikasi' => ['required', 'in:pending,disetujui,ditolak'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'user_email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($userId)],
             'user_phone' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],

@@ -17,9 +17,14 @@
 
     <div class="card">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-100">
-            <div>
-                <h1 class="text-2xl font-bold text-slate-900">{{ $lowongan->judul }}</h1>
-                <p class="text-slate-600 font-medium mt-1">{{ $lowongan->perusahaan->nama_perusahaan ?? 'BKK Sekolah' }}</p>
+            <div class="flex items-start gap-3.5">
+                @if($lowongan->perusahaan?->logo_path)
+                    <img src="{{ route('media.show', $lowongan->perusahaan->logo_path) }}" alt="Logo {{ $lowongan->perusahaan->nama_perusahaan }}" class="w-12 h-12 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0">
+                @endif
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900">{{ $lowongan->judul }}</h1>
+                    <p class="text-slate-600 font-medium mt-1">{{ $lowongan->perusahaan->nama_perusahaan ?? 'BKK Sekolah' }}</p>
+                </div>
             </div>
             <div class="flex items-center gap-2">
                 <span class="badge badge-blue">{{ $lowongan->tipe_label }}</span>

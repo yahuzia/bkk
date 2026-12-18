@@ -52,7 +52,10 @@
             @forelse($perusahaans as $p)
                 <tr class="align-top">
                     <td class="py-3 pr-3">
-                        <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if($p->logo_path)
+                                <img src="{{ route('media.show', $p->logo_path) }}" alt="Logo {{ $p->nama_perusahaan }}" class="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0">
+                            @endif
                             <span class="font-semibold text-slate-900">{{ $p->nama_perusahaan }}</span>
                             @if($p->is_lpk)
                                 <span class="badge badge-blue text-[10px]">LPK Luar Negeri</span>

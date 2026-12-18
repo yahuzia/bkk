@@ -9,6 +9,7 @@ use App\Models\Perusahaan;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\ImageService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -244,6 +245,7 @@ class AuthController extends Controller
             'nama_pic' => ['required', 'string', 'max:255'],
             'no_pic' => ['nullable', 'string', 'max:30'],
             'deskripsi' => ['nullable', 'string'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'data_consent' => ['accepted'],
         ], [
             'data_consent.accepted' => 'Anda harus menyetujui syarat penggunaan dan kebijakan privasi.',
@@ -264,9 +266,15 @@ class AuthController extends Controller
             $user->roles()->attach($role->id);
         }
 
+        $logoPath = null;
+        if ($request->hasFile('logo')) {
+            $logoPath = app(ImageService::class)->storeAsWebp($request->file('logo'), 'company-logos', 'public', 400, 88)['path'];
+        }
+
         $perusahaan = Perusahaan::create([
             'user_id' => $user->id,
             'nama_perusahaan' => $validated['nama_perusahaan'],
+            'logo_path' => $logoPath,
             'jenis_mitra' => $validated['jenis_mitra'] ?? 'perusahaan',
             'nib' => $validated['nib'] ?? null,
             'nomor_izin_lpk' => $validated['nomor_izin_lpk'] ?? null,
