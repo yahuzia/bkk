@@ -6,6 +6,7 @@ use App\Models\EmailLog;
 use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
@@ -22,8 +23,12 @@ class AppServiceProvider extends ServiceProvider
     {
         URL::forceScheme('https');
         try {
-            if (Schema::hasTable('site_settings')) {
+            $settings = Cache::get('bkk_site_settings');
+            if ($settings === null && Schema::hasTable('site_settings')) {
                 $settings = SiteSetting::pluck('value', 'key')->all();
+                Cache::forever('bkk_site_settings', $settings);
+            }
+            if (is_array($settings)) {
                 foreach (['name', 'short_name', 'address', 'phone', 'email', 'bkk_email', 'tahun_ajaran', 'logo_path', 'bkk_logo_path', 'visi', 'misi', 'struktur_pengurus'] as $key) {
                     if (! empty($settings[$key])) {
                         config(["school.{$key}" => $settings[$key]]);

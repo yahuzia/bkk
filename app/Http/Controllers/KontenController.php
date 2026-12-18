@@ -27,6 +27,16 @@ class KontenController extends Controller
     }
 
     // PUBLIC
+    public function mediaShow(string $path)
+    {
+        $clean = ltrim(str_replace(['..', '\\'], ['', '/'], $path), '/');
+        abort_unless($clean !== '' && Storage::disk('public')->exists($clean), 404);
+
+        return Storage::disk('public')->response($clean, null, [
+            'Cache-Control' => 'public, max-age=604800',
+        ]);
+    }
+
     public function publicBerita(Request $request)
     {
         $q = Post::where('is_published', true)->latest();

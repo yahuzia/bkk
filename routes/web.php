@@ -47,11 +47,9 @@ Route::view('/kebijakan-privasi', 'pages.kebijakan-privasi')->name('kebijakan-pr
 Route::view('/syarat-ketentuan', 'pages.syarat-ketentuan')->name('syarat-ketentuan');
 Route::get('/kontak-alumni/{token}', [AlumniController::class, 'publicContactForm'])->name('alumni.contact.edit');
 Route::post('/kontak-alumni/{token}', [AlumniController::class, 'publicContactUpdate'])->name('alumni.contact.update');
-Route::get('/media/{path}', function (string $path) {
-    $clean = ltrim(str_replace(['..', '\\'], ['', '/'], $path), '/');
-    abort_unless($clean !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($clean), 404);
-    return \Illuminate\Support\Facades\Storage::disk('public')->response($clean);
-})->where('path', '.*')->name('media.show');
+Route::get('/media/{path}', [KontenController::class, 'mediaShow'])
+    ->where('path', '.*')
+    ->name('media.show');
 
 // Tracer Study publik (tautan unik, tanpa login)
 Route::get('/tracer/{token}', [TracerPublicController::class, 'show'])->name('tracer.show');

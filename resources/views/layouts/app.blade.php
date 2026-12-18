@@ -23,8 +23,10 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
     @php
         $inPortal = auth()->check() && !request()->routeIs('tracer.*', 'alumni.contact.*');
-        $unreadCount = auth()->check() ? auth()->user()->unreadNotifications()->count() : 0;
-        $unreadPreview = auth()->check() ? auth()->user()->unreadNotifications()->take(5)->get() : collect();
+        $unreadPreview = auth()->check() ? auth()->user()->unreadNotifications()->latest()->limit(5)->get() : collect();
+        $unreadCount = auth()->check()
+            ? ($unreadPreview->count() < 5 ? $unreadPreview->count() : auth()->user()->unreadNotifications()->count())
+            : 0;
     @endphp
 
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30">

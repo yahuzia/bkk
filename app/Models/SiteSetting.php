@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class SiteSetting extends Model
@@ -17,6 +18,7 @@ class SiteSetting extends Model
     public static function setValue(string $key, ?string $value): void
     {
         static::updateOrCreate(['key' => $key], ['value' => $value]);
+        Cache::forget('bkk_site_settings');
     }
 
     public static function logoDataUri(string $configKey = 'logo_path'): ?string

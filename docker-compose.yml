@@ -20,10 +20,14 @@ services:
         echo 'Database connected!';
         rm -rf /var/www/public/storage;
         php artisan storage:link;
-        chown -R www-data:www-data /var/www/storage /var/www/public/uploads;
-        php artisan config:clear;
+        chown -R www-data:www-data /var/www/storage /var/www/public/uploads /var/www/bootstrap/cache;
+        php artisan optimize:clear;
         php artisan migrate --force;
-        php artisan serve --host=0.0.0.0 --port=8001
+        php artisan config:cache;
+        php artisan route:cache;
+        php artisan view:cache;
+        php-fpm -D;
+        exec nginx -g 'daemon off;'
       "
     volumes:
       - ./storage/app/public:/var/www/storage/app/public

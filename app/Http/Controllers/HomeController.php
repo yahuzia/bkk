@@ -183,13 +183,26 @@ class HomeController extends Controller
         $mouExpiringList = $mouAlerts->sortBy('berakhir')->take(6)->values();
         $mouExpiringCount = $mouAlerts->filter(fn ($m) => $m->berakhir->toDateString() >= $todayStr)->count();
 
+        $groupedStatuses = (clone $alumniQuery)
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $statusCounts = [
+            'bekerja' => (int) ($groupedStatuses['bekerja'] ?? 0),
+            'kuliah' => (int) ($groupedStatuses['kuliah'] ?? 0),
+            'wirausaha' => (int) ($groupedStatuses['wirausaha'] ?? 0),
+            'belum_bekerja' => (int) ($groupedStatuses['belum_bekerja'] ?? 0),
+            'lainnya' => (int) ($groupedStatuses['lainnya'] ?? 0),
+        ];
+
         $stats = [
-            'alumni' => (clone $alumniQuery)->count(),
+            'alumni' => (int) $groupedStatuses->sum(),
             'perusahaan' => Perusahaan::count(),
             'perusahaan_pending' => Perusahaan::where('status_verifikasi', 'pending')->count(),
             'mou_expiring' => $mouExpiringCount,
             'lowongan_aktif' => Lowongan::aktif()->count(),
-            'alumni_bekerja' => (clone $alumniQuery)->where('status', 'bekerja')->count(),
+            'alumni_bekerja' => $statusCounts['bekerja'],
             'tracer_percent' => $tracerPercent,
             'tracer_name' => $activeTracer?->nama,
             'pesan_baru' => ContactMessage::where('status', 'baru')->count(),
@@ -207,14 +220,6 @@ class HomeController extends Controller
                 ->count(),
         ];
 
-        $statusCounts = [
-            'bekerja' => (clone $alumniQuery)->where('status', 'bekerja')->count(),
-            'kuliah' => (clone $alumniQuery)->where('status', 'kuliah')->count(),
-            'wirausaha' => (clone $alumniQuery)->where('status', 'wirausaha')->count(),
-            'belum_bekerja' => (clone $alumniQuery)->where('status', 'belum_bekerja')->count(),
-            'lainnya' => (clone $alumniQuery)->where('status', 'lainnya')->count(),
-        ];
-
         $roleView = match (true) {
             $user->hasRole('admin') => 'admin',
             $user->hasRole('staff_bkk') => 'staff_bkk',
@@ -228,11 +233,13 @@ class HomeController extends Controller
 
         $adminSummary = [];
         if ($roleView === 'admin') {
+            $userAgg = User::selectRaw('count(*) as total, sum(case when is_active = 1 then 1 else 0 end) as active_total')->first();
+            $jurusanAgg = Jurusan::selectRaw('count(*) as total, sum(case when is_active = 1 then 1 else 0 end) as active_total')->first();
             $adminSummary = [
-                'total_users' => User::count(),
-                'active_users' => User::where('is_active', true)->count(),
-                'jurusans_active' => Jurusan::where('is_active', true)->count(),
-                'jurusans_total' => Jurusan::count(),
+                'total_users' => (int) ($userAgg->total ?? 0),
+                'active_users' => (int) ($userAgg->active_total ?? 0),
+                'jurusans_active' => (int) ($jurusanAgg->active_total ?? 0),
+                'jurusans_total' => (int) ($jurusanAgg->total ?? 0),
                 'logs_today' => ActivityLog::whereDate('created_at', today())->count(),
                 'db_size_kb' => round(\App\Support\DatabaseInfo::sizeBytes() / 1024, 1),
                 'role_breakdown' => Role::withCount('users')->orderBy('id')->get(),
