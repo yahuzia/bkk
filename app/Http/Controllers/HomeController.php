@@ -55,8 +55,11 @@ class HomeController extends Controller
         $jobFairTerdekat = JobFair::withCount(['companies', 'participants'])
             ->whereIn('status', ['dibuka', 'ditutup'])
             ->latest('tanggal_mulai')
+            ->take(10)
+            ->get()
+            ->filter(fn (JobFair $e) => $e->isVisibleToViewer(null))
             ->take(2)
-            ->get();
+            ->values();
 
         $beritaTerbaru = Post::where('is_published', true)->latest()->take(3)->get();
 

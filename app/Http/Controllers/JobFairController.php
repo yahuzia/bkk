@@ -61,7 +61,6 @@ class JobFairController extends Controller
     {
         $this->manage();
         $data = $this->validateData($r);
-        $data['terbuka_untuk_umum'] = $r->boolean('terbuka_untuk_umum');
         $data['dibuat_oleh'] = Auth::id();
         $e = JobFair::create($data);
         ActivityLog::record('jobfair_buat', 'Job fair dibuat: '.$e->nama, $e);
@@ -91,7 +90,6 @@ class JobFairController extends Controller
     {
         $this->manage();
         $data = $this->validateData($r);
-        $data['terbuka_untuk_umum'] = $r->boolean('terbuka_untuk_umum');
         $jobfair->update($data);
 
         return redirect()->route('admin.jobfair.show', $jobfair)->with('success', 'Job fair diperbarui.');
@@ -144,6 +142,7 @@ class JobFairController extends Controller
         $alumni = Auth::user()->alumni;
         abort_unless($alumni, 403);
         abort_unless(in_array($jobfair->status, ['dibuka']), 403, 'Pendaftaran job fair tidak dibuka.');
+        abort_unless($jobfair->isEligibleForAlumni($alumni), 403, $jobfair->getIneligibleReasonForAlumni());
         $p = JobFairParticipant::firstOrCreate(
             ['job_fair_id' => $jobfair->id, 'alumni_id' => $alumni->id],
             ['token' => JobFairParticipant::generateToken(), 'registered_at' => now(), 'status' => 'terdaftar']
@@ -295,6 +294,7 @@ class JobFairController extends Controller
     {
         $alumni = Auth::user()->alumni;
         abort_unless($alumni, 404);
+        abort_unless($jobfair->isEligibleForAlumni($alumni), 403, $jobfair->getIneligibleReasonForAlumni());
         $p = JobFairParticipant::where('job_fair_id', $jobfair->id)->where('alumni_id', $alumni->id)->with(['jobFair', 'alumni.user'])->firstOrFail();
 
         return view('alumni.jobfair-ticket', ['participant' => $p, 'event' => $jobfair]);
@@ -348,6 +348,11 @@ class JobFairController extends Controller
         }
 
         $nama = $participant->nama_peserta;
+        if (! $participant->is_umum && $participant->alumni && ! $jobfair->isEligibleForAlumni($participant->alumni)) {
+            return back()->withErrors([
+                'qr_input' => $jobfair->getIneligibleReasonForAlumni(),
+            ])->withInput();
+        }
         if ($participant->checked_in_at) {
             return back()->with('warning', "{$nama} ({$participant->kategori_label} · {$token}) sudah check-in sebelumnya pada {$participant->checked_in_at->format('d/m/Y H:i')}.");
         }
@@ -373,7 +378,10 @@ class JobFairController extends Controller
     public function checkinConfirm(string $token)
     {
         $this->manage();
-        $p = JobFairParticipant::with(['alumni.user'])->where('token', $token)->firstOrFail();
+        $p = JobFairParticipant::with(['jobFair', 'alumni.user'])->where('token', $token)->firstOrFail();
+        if (! $p->is_umum && $p->alumni && $p->jobFair && ! $p->jobFair->isEligibleForAlumni($p->alumni)) {
+            return redirect()->route('admin.jobfair.checkin', $token)->with('error', $p->jobFair->getIneligibleReasonForAlumni());
+        }
         if (! $p->checked_in_at) {
             $p->update(['status' => 'hadir', 'checked_in_at' => now(), 'checked_in_by' => Auth::id()]);
             ActivityLog::record('jobfair_checkin', 'Check-in job fair: '.$p->nama_peserta, $p);
@@ -695,10 +703,13 @@ class JobFairController extends Controller
 
     public function publicList()
     {
+        $viewer = Auth::user();
         $events = JobFair::with(['participants.alumni.user', 'companies.perusahaan', 'companies.applications'])
             ->whereIn('status', ['dibuka', 'ditutup', 'selesai'])
             ->latest('tanggal_mulai')
-            ->get();
+            ->get()
+            ->filter(fn (JobFair $e) => $e->isVisibleToViewer($viewer))
+            ->values();
 
         return view('pages.jobfair', compact('events'));
     }
@@ -709,6 +720,7 @@ class JobFairController extends Controller
         abort_unless($alumni, 403, 'Hanya akun alumni yang dapat pre-apply CV ke stan.');
         $company->load(['jobFair', 'perusahaan.user']);
         abort_unless($company->jobFair && $company->jobFair->status === 'dibuka' && $company->status !== 'batal', 403, 'Stan tidak menerima pendaftaran.');
+        abort_unless($company->jobFair->isEligibleForAlumni($alumni), 403, $company->jobFair->getIneligibleReasonForAlumni());
 
         $data = $request->validate([
             'posisi_dilamar' => ['nullable', 'string', 'max:255'],
@@ -746,7 +758,9 @@ class JobFairController extends Controller
         $openWalkInCompanies = JobFairCompany::with(['jobFair', 'perusahaan'])
             ->whereHas('jobFair', fn ($q) => $q->where('status', 'dibuka'))
             ->where('status', '!=', 'batal')
-            ->get();
+            ->get()
+            ->filter(fn (JobFairCompany $c) => $c->jobFair && $c->jobFair->isEligibleForAlumni($alumni))
+            ->values();
 
         $checkedInEventIds = JobFairParticipant::where('alumni_id', $alumni->id)
             ->whereNotNull('checked_in_at')
@@ -755,7 +769,9 @@ class JobFairController extends Controller
 
         $unCheckedEvents = JobFair::where('status', 'dibuka')
             ->whereNotIn('id', $checkedInEventIds)
-            ->get();
+            ->get()
+            ->filter(fn (JobFair $e) => $e->isEligibleForAlumni($alumni))
+            ->values();
 
         return view('alumni.walk-in-interview', compact('alumni', 'applications', 'openWalkInCompanies', 'checkedInEventIds', 'unCheckedEvents'));
     }
@@ -789,6 +805,10 @@ class JobFairController extends Controller
 
         if (! $company) {
             return back()->withErrors(['qr_input' => "Barcode / kode stan \"{$raw}\" tidak ditemukan pada Job Fair yang sedang dibuka."])->withInput();
+        }
+
+        if (! $company->jobFair->isEligibleForAlumni($alumni)) {
+            return back()->withErrors(['qr_input' => $company->jobFair->getIneligibleReasonForAlumni()])->withInput();
         }
 
         $participant = JobFairParticipant::where('job_fair_id', $company->job_fair_id)
@@ -1851,7 +1871,7 @@ class JobFairController extends Controller
 
     private function validateData(Request $r): array
     {
-        return $r->validate([
+        $data = $r->validate([
             'nama' => ['required', 'string', 'max:255'],
             'deskripsi' => ['nullable', 'string'],
             'panitia' => ['nullable', 'string', 'max:2000'],
@@ -1860,6 +1880,35 @@ class JobFairController extends Controller
             'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
             'status' => ['required', 'in:draft,dibuka,ditutup,selesai'],
             'terbuka_untuk_umum' => ['nullable', 'boolean'],
+            'target_angkatan_mode' => ['nullable', 'in:semua,lulusan_baru,tertentu'],
+            'target_tahun_lulus_input' => ['nullable', 'string', 'max:255'],
+            'izinkan_kelas_12' => ['nullable', 'boolean'],
         ]);
+
+        $mode = $data['target_angkatan_mode'] ?? 'semua';
+        $years = [];
+        if ($mode === 'tertentu' && ! empty($data['target_tahun_lulus_input'])) {
+            preg_match_all('/\b(19\d{2}|20\d{2}|21\d{2})\b/', (string) $data['target_tahun_lulus_input'], $matches);
+            $years = array_values(array_unique(array_map('intval', $matches[1] ?? [])));
+            sort($years);
+        }
+
+        $izinkanKelas12 = $mode === 'tertentu'
+            ? $r->boolean('izinkan_kelas_12')
+            : true;
+
+        if ($mode === 'tertentu' && empty($years) && ! $izinkanKelas12) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'target_tahun_lulus_input' => 'Isi minimal satu tahun lulus (misal 2025, 2026) atau centang sertakan Siswa Kelas 12.',
+            ]);
+        }
+
+        unset($data['target_tahun_lulus_input']);
+        $data['terbuka_untuk_umum'] = $r->boolean('terbuka_untuk_umum');
+        $data['target_angkatan_mode'] = $mode;
+        $data['target_tahun_lulus'] = $mode === 'tertentu' ? $years : null;
+        $data['izinkan_kelas_12'] = $izinkanKelas12;
+
+        return $data;
     }
 }

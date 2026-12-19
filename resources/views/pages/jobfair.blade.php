@@ -36,6 +36,11 @@
                         <i class="fas {{ $e->terbuka_untuk_umum ? 'fa-users' : 'fa-user-graduate' }} mr-1"></i>
                         {{ $e->terbuka_untuk_umum ? 'Terbuka untuk Umum' : 'Khusus Alumni & Siswa' }}
                     </span>
+                    @if($e->isRestrictedToSpecificCohort())
+                        <span class="badge badge-amber text-[10px]">
+                            <i class="fas fa-filter mr-1"></i>{{ $e->target_angkatan_label }}
+                        </span>
+                    @endif
                 </div>
             </div>
             @if($e->deskripsi)

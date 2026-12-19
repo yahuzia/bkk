@@ -35,6 +35,9 @@
                             @if($e->terbuka_untuk_umum)
                                 <span class="badge badge-blue text-[10px]">Terbuka untuk Umum</span>
                             @endif
+                            @if($e->isRestrictedToSpecificCohort())
+                                <span class="badge badge-amber text-[10px]">{{ $e->target_angkatan_label }}</span>
+                            @endif
                         </div>
                         <div class="text-xs font-normal text-slate-500">{{ $e->lokasi ?? '-' }}</div>
                     </td>

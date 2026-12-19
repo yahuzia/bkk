@@ -23,6 +23,60 @@
                         </span>
                     </label>
                 </div>
+                @php
+                    $selectedMode = old('target_angkatan_mode', $event->target_angkatan_mode ?: 'semua');
+                    $yearsDefault = old('target_tahun_lulus_input', !empty($event->target_tahun_lulus) ? implode(', ', (array) $event->target_tahun_lulus) : (now()->year - 1).', '.now()->year);
+                    $kelas12Checked = old('izinkan_kelas_12', $event->exists ? $event->izinkan_kelas_12 : true);
+                @endphp
+                <div class="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div>
+                        <label class="label mb-0.5">Sasaran Angkatan Alumni &amp; Siswa</label>
+                        <p class="text-xs text-slate-500">Event dengan pembatasan angkatan otomatis disembunyikan dari alumni angkatan lama.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <label class="flex items-start gap-2.5 p-3 rounded-lg border bg-white cursor-pointer hover:border-brand-400">
+                            <input type="radio" name="target_angkatan_mode" value="semua" class="mt-0.5 text-brand-600" {{ $selectedMode === 'semua' ? 'checked' : '' }} onchange="toggleCohortBox()">
+                            <span>
+                                <strong class="block text-slate-900">Semua Angkatan</strong>
+                                <span class="text-slate-500">Terbuka bagi seluruh siswa &amp; alumni sekolah.</span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 rounded-lg border bg-white cursor-pointer hover:border-brand-400">
+                            <input type="radio" name="target_angkatan_mode" value="lulusan_baru" class="mt-0.5 text-brand-600" {{ $selectedMode === 'lulusan_baru' ? 'checked' : '' }} onchange="toggleCohortBox()">
+                            <span>
+                                <strong class="block text-slate-900">Kelas 12 &amp; Lulusan Baru</strong>
+                                <span class="text-slate-500">Khusus Kelas 12 &amp; lulusan {{ now()->year - 1 }}&ndash;{{ now()->year }}.</span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 rounded-lg border bg-white cursor-pointer hover:border-brand-400">
+                            <input type="radio" name="target_angkatan_mode" value="tertentu" class="mt-0.5 text-brand-600" {{ $selectedMode === 'tertentu' ? 'checked' : '' }} onchange="toggleCohortBox()">
+                            <span>
+                                <strong class="block text-slate-900">Angkatan Tertentu</strong>
+                                <span class="text-slate-500">Pilih tahun lulus tertentu secara manual.</span>
+                            </span>
+                        </label>
+                    </div>
+                    <div id="customCohortBox" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 {{ $selectedMode === 'tertentu' ? '' : 'hidden' }}">
+                        <div>
+                            <label class="label text-xs">Tahun Lulus Target (pisahkan koma)</label>
+                            <input class="input text-xs" name="target_tahun_lulus_input" value="{{ $yearsDefault }}" placeholder="Contoh: 2025, 2026">
+                            @error('target_tahun_lulus_input')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="flex items-center sm:pt-5">
+                            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input type="checkbox" name="izinkan_kelas_12" value="1" class="rounded border-slate-300 text-brand-600" {{ $kelas12Checked ? 'checked' : '' }}>
+                                <span>Sertakan Siswa Kelas 12 Aktif</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                function toggleCohortBox() {
+                    const checked = document.querySelector('input[name="target_angkatan_mode"]:checked');
+                    const box = document.getElementById('customCohortBox');
+                    if (box) box.classList.toggle('hidden', !checked || checked.value !== 'tertentu');
+                }
+                </script>
                 <div class="md:col-span-2"><label class="label">Deskripsi Event</label><textarea class="input" name="deskripsi" rows="3">{{ old('deskripsi', $event->deskripsi) }}</textarea></div>
                 <div class="md:col-span-2"><label class="label">Daftar Panitia &amp; Pembagian Tugas (opsional)</label><textarea class="input" name="panitia" rows="3" placeholder="Contoh:&#10;Ketua: Pak Budi (Koordinasi Perusahaan)&#10;Meja Check-in QR: Bu Sari &amp; OSIS">{{ old('panitia', $event->panitia) }}</textarea></div>
             </div>

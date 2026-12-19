@@ -10,6 +10,9 @@
             {{ $event->lokasi ?? '-' }} &middot; {{ $event->tanggal_mulai->format('d/m/Y H:i') }} @if($event->tanggal_selesai) - {{ $event->tanggal_selesai->format('d/m/Y H:i') }} @endif
             &middot; <span class="badge badge-blue">{{ $event->status_label }}</span>
             <span class="badge {{ $event->terbuka_untuk_umum ? 'badge-green' : 'badge-slate' }} ml-1">{{ $event->terbuka_untuk_umum ? 'Terbuka untuk Umum' : 'Khusus Alumni & Siswa' }}</span>
+            @if($event->isRestrictedToSpecificCohort())
+                <span class="badge badge-amber ml-1">{{ $event->target_angkatan_label }}</span>
+            @endif
         </p>
     </div>
     <div class="flex flex-wrap gap-2">
