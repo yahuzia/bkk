@@ -17,6 +17,7 @@ use App\Services\ImageService;
 use App\Services\TalentMatcherService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -70,9 +71,9 @@ class LowonganController extends Controller
         return view('pages.lowongan-show', compact('lowongan', 'sudahLamar'));
     }
 
-    public function alumniIndex(Request $request)
+    public function alumniIndex(Request $request, TalentMatcherService $matcher)
     {
-        $alumni = Auth::user()->alumni;
+        $alumni = Auth::user()->alumni()->with(['jurusan', 'sertifikats'])->first();
         abort_unless($alumni, 403);
 
         $q = Lowongan::with(['perusahaan', 'jurusan'])->aktif()->latest();
@@ -95,11 +96,46 @@ class LowonganController extends Controller
             $q->where('is_luar_negeri', false);
         }
 
-        $lowongans = $q->paginate(12)->withQueryString();
+        $sort = $request->input('sort', 'cocok');
+        $onlyMatched = $request->boolean('hanya_cocok');
+        $hasEmptyCvProfile = trim((string) $alumni->keahlian_text) === ''
+            && empty($alumni->pengalaman)
+            && $alumni->sertifikats->isEmpty();
+
+        $allJobs = $matcher->scoreJobsForAlumni($alumni, $q->get());
+
+        if ($onlyMatched) {
+            $allJobs = $allJobs->filter(fn ($job) => ($job->match_score ?? 0) >= 60)->values();
+        }
+
+        if ($sort !== 'terbaru') {
+            $allJobs = $allJobs
+                ->sort(fn ($a, $b) => ($b->match_score <=> $a->match_score) ?: ($b->id <=> $a->id))
+                ->values();
+        }
+
+        $perPage = 12;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $lowongans = new LengthAwarePaginator(
+            $allJobs->forPage($currentPage, $perPage)->values(),
+            $allJobs->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
         $jurusans = Jurusan::orderBy('nama')->get();
         $appliedIds = Lamaran::where('alumni_id', $alumni->id)->pluck('lowongan_id')->all();
 
-        return view('alumni.lowongan', compact('lowongans', 'jurusans', 'alumni', 'appliedIds'));
+        return view('alumni.lowongan', compact(
+            'lowongans',
+            'jurusans',
+            'alumni',
+            'appliedIds',
+            'sort',
+            'onlyMatched',
+            'hasEmptyCvProfile'
+        ));
     }
 
     public function laporkan(Request $request, Lowongan $lowongan)
@@ -257,7 +293,7 @@ class LowonganController extends Controller
         return back()->with('success', 'Lowongan ditutup.');
     }
 
-    public function perusahaanPelamar(Request $request, Lowongan $lowongan)
+    public function perusahaanPelamar(Request $request, Lowongan $lowongan, TalentMatcherService $matcher)
     {
         $this->authorizePerusahaan($lowongan);
         $lowongan->load(['recommendations.alumni.user', 'recommendations.alumni.jurusan']);
@@ -267,13 +303,30 @@ class LowonganController extends Controller
             ->latest()
             ->get();
 
-        $stageCounts = $allLamarans->countBy('status');
+        foreach ($allLamarans as $lam) {
+            if ($lam->alumni) {
+                $scored = $matcher->scoreAlumniAgainstLowongan($lam->alumni, $lowongan);
+                $lam->match_score = $scored['score'];
+                $lam->match_reasons = $scored['reasons'];
+            } else {
+                $lam->match_score = 0;
+                $lam->match_reasons = [];
+            }
+        }
 
-        $lamarans = $allLamarans->filter(function (Lamaran $lam) use ($request) {
+        $stageCounts = $allLamarans->countBy('status');
+        $potentialCount = $allLamarans->filter(fn (Lamaran $l) => ($l->match_score ?? 0) >= 65)->count();
+        $sort = $request->input('sort', 'cocok');
+        $onlyPotential = $request->boolean('hanya_cocok');
+
+        $lamarans = $allLamarans->filter(function (Lamaran $lam) use ($request, $onlyPotential) {
             if ($request->filled('status') && $lam->status !== $request->status) {
                 return false;
             }
             if ($request->filled('jurusan_id') && (string) ($lam->alumni?->jurusan_id) !== (string) $request->jurusan_id) {
+                return false;
+            }
+            if ($onlyPotential && ($lam->match_score ?? 0) < 65) {
                 return false;
             }
             if ($request->filled('q')) {
@@ -290,11 +343,25 @@ class LowonganController extends Controller
             }
 
             return true;
-        })->values();
+        });
+
+        if ($sort !== 'terbaru') {
+            $lamarans = $lamarans->sort(fn (Lamaran $a, Lamaran $b) => ($b->match_score <=> $a->match_score) ?: ($b->id <=> $a->id));
+        }
+
+        $lamarans = $lamarans->values();
 
         $jurusans = Jurusan::orderBy('nama')->get();
 
-        return view('perusahaan.lowongan.pelamar', compact('lowongan', 'lamarans', 'stageCounts', 'jurusans'));
+        return view('perusahaan.lowongan.pelamar', compact(
+            'lowongan',
+            'lamarans',
+            'stageCounts',
+            'jurusans',
+            'sort',
+            'onlyPotential',
+            'potentialCount'
+        ));
     }
 
     public function perusahaanBulkStatus(Request $request, Lowongan $lowongan)

@@ -24,19 +24,16 @@ class TalentMatcherService
         $lowongan = $criteria['lowongan'] ?? null;
         $rawQuery = trim((string) ($criteria['q'] ?? ''));
         $explicitJurusanId = ! empty($criteria['jurusan_id']) ? (int) $criteria['jurusan_id'] : null;
-        $targetJurusanId = $explicitJurusanId ?: ($lowongan?->jurusan_id ? (int) $lowongan->jurusan_id : null);
-        $targetCity = trim((string) ($criteria['kota'] ?? ($lowongan?->lokasi ?? '')));
+        $explicitCity = trim((string) ($criteria['kota'] ?? ''));
         $statusFilter = $criteria['status'] ?? null;
         $tahunFilter = ! empty($criteria['tahun_lulus']) ? (int) $criteria['tahun_lulus'] : null;
         $onlyCertified = (bool) ($criteria['hanya_sertifikat'] ?? false);
 
-        $combinedText = $rawQuery;
-        if ($lowongan) {
-            $combinedText = trim($rawQuery . ' ' . $lowongan->judul . ' ' . $lowongan->kualifikasi . ' ' . $lowongan->deskripsi);
-        }
-
-        $keywords = $this->extractKeywords($combinedText);
-        $typedKeywords = $this->extractKeywords($rawQuery);
+        $matchCriteria = $this->buildLowonganMatchCriteria($lowongan, $rawQuery, $explicitJurusanId, $explicitCity);
+        $keywords = $matchCriteria['keywords'];
+        $typedKeywords = $matchCriteria['typed_keywords'];
+        $targetJurusanId = $matchCriteria['jurusan_id'];
+        $targetCity = $matchCriteria['city'];
 
         $query = Alumni::with([
             'user:id,name,email,phone,is_active',
@@ -95,6 +92,62 @@ class TalentMatcherService
         })->values();
     }
 
+    /**
+     * Susun kata kunci, jurusan, dan kota target dari lowongan maupun input pencarian manual.
+     */
+    public function buildLowonganMatchCriteria(
+        ?Lowongan $lowongan,
+        string $rawQuery = '',
+        ?int $explicitJurusanId = null,
+        string $explicitCity = ''
+    ): array {
+        $combinedText = trim($rawQuery);
+        if ($lowongan) {
+            $combinedText = trim($rawQuery . ' ' . $lowongan->judul . ' ' . $lowongan->kualifikasi . ' ' . $lowongan->deskripsi);
+        }
+
+        return [
+            'keywords' => $this->extractKeywords($combinedText),
+            'typed_keywords' => $this->extractKeywords($rawQuery),
+            'jurusan_id' => $explicitJurusanId ?: ($lowongan?->jurusan_id ? (int) $lowongan->jurusan_id : null),
+            'city' => trim($explicitCity !== '' ? $explicitCity : (string) ($lowongan?->lokasi ?? '')),
+        ];
+    }
+
+    /**
+     * Hitung skor kecocokan CV seorang alumni/siswa terhadap satu lowongan kerja.
+     */
+    public function scoreAlumniAgainstLowongan(Alumni $alumni, Lowongan $lowongan, bool $forJobCard = false): array
+    {
+        $alumni->loadMissing(['jurusan', 'sertifikats']);
+        $criteria = $this->buildLowonganMatchCriteria($lowongan);
+
+        return $this->scoreCandidate(
+            $alumni,
+            $criteria['keywords'],
+            [],
+            $criteria['jurusan_id'],
+            $criteria['city'],
+            $forJobCard
+        );
+    }
+
+    /**
+     * Tempelkan match_score dan match_reasons ke koleksi lowongan untuk alumni/siswa terkait.
+     */
+    public function scoreJobsForAlumni(Alumni $alumni, Collection $jobs): Collection
+    {
+        $alumni->loadMissing(['jurusan', 'sertifikats']);
+
+        foreach ($jobs as $job) {
+            $scored = $this->scoreAlumniAgainstLowongan($alumni, $job, true);
+            $job->match_score = $scored['score'];
+            $job->match_reasons = $scored['reasons'];
+        }
+
+        return $jobs;
+    }
+
     public function extractKeywords(string $text): array
     {
         if (trim($text) === '') {
@@ -123,7 +176,8 @@ class TalentMatcherService
         array $keywords,
         array $typedKeywords,
         ?int $targetJurusanId,
-        string $targetCity
+        string $targetCity,
+        bool $forJobCard = false
     ): array {
         $score = 0;
         $maxPossible = 25; // Baseline: kesiapan kerja (15) + sertifikat (10)
@@ -206,10 +260,14 @@ class TalentMatcherService
         // 5. Status Kesiapan Kerja & Kelengkapan CV (15 pts)
         if ($alumni->status === 'belum_bekerja') {
             $score += 10;
-            $reasons[] = 'Belum Bekerja (Siap Rekrut)';
+            if (! $forJobCard) {
+                $reasons[] = 'Belum Bekerja (Siap Rekrut)';
+            }
         } elseif ($alumni->is_siswa_kelas_12) {
             $score += 8;
-            $reasons[] = 'Siswa Kelas 12';
+            if (! $forJobCard) {
+                $reasons[] = 'Siswa Kelas 12';
+            }
         } elseif ($alumni->status === 'lainnya') {
             $score += 5;
         }

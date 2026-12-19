@@ -32,25 +32,40 @@
 @endif
 
 <div class="card mb-4">
-    <form method="GET" class="grid grid-cols-1 md:grid-cols-5 gap-3 mb-3">
-        <input class="input md:col-span-2 text-xs" name="q" value="{{ request('q') }}" placeholder="Cari nama, email, telepon, atau catatan...">
-        <select class="input text-xs" name="status">
-            <option value="">Semua status ({{ ($stageCounts ?? collect())->sum() }})</option>
-            @foreach(['dikirim' => 'Dikirim', 'seleksi_berkas' => 'Seleksi Berkas', 'tes' => 'Tes', 'wawancara' => 'Wawancara', 'diterima' => 'Diterima', 'ditolak' => 'Ditolak'] as $v => $l)
-                <option value="{{ $v }}" {{ request('status') === $v ? 'selected' : '' }}>{{ $l }} ({{ ($stageCounts ?? collect())->get($v, 0) }})</option>
-            @endforeach
-        </select>
-        <select class="input text-xs" name="jurusan_id">
-            <option value="">Semua jurusan</option>
-            @foreach(($jurusans ?? collect()) as $j)
-                <option value="{{ $j->id }}" {{ (string) request('jurusan_id') === (string) $j->id ? 'selected' : '' }}>{{ $j->nama }}</option>
-            @endforeach
-        </select>
-        <div class="flex gap-2">
-            <button type="submit" class="btn-primary text-xs flex-1">Filter</button>
-            @if(request()->hasAny(['q', 'status', 'jurusan_id']))
-                <a href="{{ route('perusahaan.lowongan.pelamar', $lowongan) }}" class="btn-secondary text-xs">Reset</a>
-            @endif
+    <form method="GET" class="space-y-3 mb-3">
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <input class="input md:col-span-2 text-xs" name="q" value="{{ request('q') }}" placeholder="Cari nama, email, telepon, atau catatan...">
+            <select class="input text-xs" name="status">
+                <option value="">Semua status ({{ ($stageCounts ?? collect())->sum() }})</option>
+                @foreach(['dikirim' => 'Dikirim', 'seleksi_berkas' => 'Seleksi Berkas', 'tes' => 'Tes', 'wawancara' => 'Wawancara', 'diterima' => 'Diterima', 'ditolak' => 'Ditolak'] as $v => $l)
+                    <option value="{{ $v }}" {{ request('status') === $v ? 'selected' : '' }}>{{ $l }} ({{ ($stageCounts ?? collect())->get($v, 0) }})</option>
+                @endforeach
+            </select>
+            <select class="input text-xs" name="jurusan_id">
+                <option value="">Semua jurusan</option>
+                @foreach(($jurusans ?? collect()) as $j)
+                    <option value="{{ $j->id }}" {{ (string) request('jurusan_id') === (string) $j->id ? 'selected' : '' }}>{{ $j->nama }}</option>
+                @endforeach
+            </select>
+            <div class="flex gap-2">
+                <button type="submit" class="btn-primary text-xs flex-1">Filter</button>
+                @if(request()->hasAny(['q', 'status', 'jurusan_id', 'sort', 'hanya_cocok']))
+                    <a href="{{ route('perusahaan.lowongan.pelamar', $lowongan) }}" class="btn-secondary text-xs">Reset</a>
+                @endif
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs pt-2 border-t border-slate-100">
+            <label class="inline-flex items-center gap-2 text-slate-600 font-medium">
+                <span>Urutkan:</span>
+                <select class="input py-1 px-2.5 text-xs w-auto" name="sort" onchange="this.form.submit()">
+                    <option value="cocok" {{ ($sort ?? 'cocok') !== 'terbaru' ? 'selected' : '' }}>Paling Cocok (% Tertinggi)</option>
+                    <option value="terbaru" {{ ($sort ?? 'cocok') === 'terbaru' ? 'selected' : '' }}>Terbaru Melamar</option>
+                </select>
+            </label>
+            <label class="inline-flex items-center gap-2 text-slate-700 font-medium cursor-pointer">
+                <input type="checkbox" name="hanya_cocok" value="1" class="rounded border-slate-300" {{ !empty($onlyPotential) ? 'checked' : '' }} onchange="this.form.submit()">
+                <span>Kandidat Potensial (&ge; 65% Cocok · {{ $potentialCount ?? 0 }})</span>
+            </label>
         </div>
     </form>
 
@@ -91,6 +106,24 @@
                         <div class="font-semibold text-slate-900">{{ $lam->alumni->user->name ?? '-' }}</div>
                         <div class="text-xs text-slate-500">{{ $lam->alumni->user->email ?? '' }}</div>
                         <div class="text-xs text-slate-500">{{ $lam->alumni->user->phone ?? '' }}</div>
+                        @if(isset($lam->match_score))
+                            @php
+                                $pelamarBadge = $lam->match_score >= 70
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : ($lam->match_score >= 45
+                                        ? 'bg-brand-50 text-brand-700 border-brand-200'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200');
+                            @endphp
+                            <div class="mt-1.5 flex flex-wrap items-center gap-1">
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border {{ $pelamarBadge }}">
+                                    <i class="fas fa-bolt text-[10px]"></i>
+                                    <span>{{ $lam->match_score }}% Cocok</span>
+                                </span>
+                                @foreach(array_slice($lam->match_reasons ?? [], 0, 2) as $mReason)
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-700">{{ $mReason }}</span>
+                                @endforeach
+                            </div>
+                        @endif
                     </td>
                     <td class="py-3 pr-3 text-slate-700">
                         <div>{{ $lam->alumni->jurusan->nama ?? '-' }}</div>

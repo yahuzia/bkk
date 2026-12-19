@@ -18,6 +18,7 @@ use App\Models\Role;
 use App\Models\TracerPeriod;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\TalentMatcherService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -271,15 +272,15 @@ class HomeController extends Controller
         ));
     }
 
-    public function alumniDashboard()
+    public function alumniDashboard(TalentMatcherService $matcher)
     {
         $user = Auth::user();
         if (! $user->hasRole('alumni')) {
             abort(403, 'Akses ditolak.');
         }
 
-        $alumni = $user->alumni()->with('jurusan')->first();
-        $sertifikatCount = $alumni ? $alumni->sertifikats()->count() : 0;
+        $alumni = $user->alumni()->with(['jurusan', 'sertifikats'])->first();
+        $sertifikatCount = $alumni ? $alumni->sertifikats->count() : 0;
         $lamaranCount = $alumni ? $alumni->lamarans()->count() : 0;
         $pendingOnboardingCount = $alumni
             ? \App\Models\LamaranDocument::whereHas('lamaran', fn ($q) => $q->where('alumni_id', $alumni->id)->where('status', 'diterima'))
@@ -303,18 +304,27 @@ class HomeController extends Controller
             ? Pkl::with(['jurusan', 'perusahaan'])->where('nis', $alumni->nis)->latest()->get()
             : collect();
 
-        $recommendedJobs = Lowongan::with(['perusahaan', 'jurusan'])
+        $candidateJobs = Lowongan::with(['perusahaan', 'jurusan'])
             ->aktif()
-            ->when($alumni?->jurusan_id, fn ($q) => $q->where(fn ($w) => $w->where('jurusan_id', $alumni->jurusan_id)->orWhereNull('jurusan_id')))
             ->latest()
-            ->take(6)
+            ->take(60)
             ->get();
 
-        $allActiveJobs = Lowongan::with(['perusahaan', 'jurusan'])
-            ->aktif()
-            ->latest()
-            ->take(8)
-            ->get();
+        $hasEmptyCvProfile = $alumni
+            ? (trim((string) $alumni->keahlian_text) === '' && empty($alumni->pengalaman) && $sertifikatCount === 0)
+            : false;
+
+        if ($alumni && $candidateJobs->isNotEmpty()) {
+            $matcher->scoreJobsForAlumni($alumni, $candidateJobs);
+            $recommendedJobs = $candidateJobs
+                ->sort(fn ($a, $b) => ($b->match_score <=> $a->match_score) ?: ($b->id <=> $a->id))
+                ->take(6)
+                ->values();
+        } else {
+            $recommendedJobs = $candidateJobs->take(6);
+        }
+
+        $allActiveJobs = $candidateJobs->take(8);
 
         $activeLowonganCount = Lowongan::aktif()->count();
 
@@ -327,7 +337,8 @@ class HomeController extends Controller
             'recommendedJobs',
             'allActiveJobs',
             'activeLowonganCount',
-            'pendingOnboardingCount'
+            'pendingOnboardingCount',
+            'hasEmptyCvProfile'
         ));
     }
 

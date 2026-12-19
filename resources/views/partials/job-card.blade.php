@@ -27,7 +27,22 @@
                     <p class="text-xs font-medium text-slate-500 truncate mt-0.5">{{ $companyName }}</p>
                 </div>
             </div>
-            <span class="badge badge-blue shrink-0">{{ $job->tipe_label }}</span>
+            <div class="flex flex-col items-end gap-1 shrink-0">
+                <span class="badge badge-blue">{{ $job->tipe_label }}</span>
+                @if(isset($job->match_score))
+                    @php
+                        $mBadge = $job->match_score >= 70
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : ($job->match_score >= 45
+                                ? 'bg-brand-50 text-brand-700 border-brand-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200');
+                    @endphp
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border {{ $mBadge }}">
+                        <i class="fas fa-bolt text-[10px]"></i>
+                        <span>{{ $job->match_score }}% Cocok</span>
+                    </span>
+                @endif
+            </div>
         </div>
 
         <div class="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
@@ -58,6 +73,14 @@
                 </span>
             @endif
         </div>
+
+        @if(isset($job->match_score) && !empty($job->match_reasons))
+            <div class="mt-2.5 flex flex-wrap gap-1.5">
+                @foreach(array_slice($job->match_reasons, 0, 3) as $reason)
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50/70 border border-emerald-200/60 text-[11px] font-medium text-emerald-800">{{ $reason }}</span>
+                @endforeach
+            </div>
+        @endif
     </div>
 
     <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">

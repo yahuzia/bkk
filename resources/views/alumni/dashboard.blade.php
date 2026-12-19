@@ -179,13 +179,19 @@
 <div class="card">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
-            <h2 class="text-base font-bold text-slate-900">Lowongan Kerja Terbaru</h2>
-            <p class="text-xs text-slate-500">Lowongan aktif terbaru dari perusahaan mitra &amp; BKK ({{ $activeLowonganCount ?? 0 }} lowongan tersedia).</p>
+            <h2 class="text-base font-bold text-slate-900">Rekomendasi Lowongan Sesuai CV Anda</h2>
+            <p class="text-xs text-slate-500">Diurutkan otomatis berdasarkan kecocokan jurusan, keahlian, pengalaman, domisili, dan sertifikat ({{ $activeLowonganCount ?? 0 }} lowongan aktif).</p>
         </div>
         <a href="{{ route('alumni.lowongan') }}" class="text-xs font-semibold text-brand-600 hover:underline shrink-0">Lihat semua lowongan &rarr;</a>
     </div>
+    @if(!empty($hasEmptyCvProfile))
+        <div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span><i class="fas fa-lightbulb text-amber-600 mr-1.5"></i>Lengkapi <strong>Keahlian, Pengalaman, atau Sertifikat</strong> di Profil/CV agar pencocokan lowongan lebih akurat.</span>
+            <a href="{{ route('alumni.profil') }}" class="font-bold text-amber-800 hover:underline">Lengkapi CV &rarr;</a>
+        </div>
+    @endif
     @php
-        $displayJobs = ($allActiveJobs ?? $recommendedJobs);
+        $displayJobs = ($recommendedJobs ?? $allActiveJobs);
         $dCount = $displayJobs->count();
         $dCols = match (true) {
             $dCount <= 1 => 'grid-cols-1',
