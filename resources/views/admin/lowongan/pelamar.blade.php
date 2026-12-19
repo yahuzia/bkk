@@ -15,9 +15,9 @@
     </div>
 </div>
 
-@if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+@if(auth()->user()->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog']))
 <div class="card mb-6">
-    <h2 class="text-sm font-bold text-slate-900 mb-3">Rekomendasikan Kandidat BKK ke Lowongan Ini</h2>
+    <h2 class="text-sm font-bold text-slate-900 mb-3">Rekomendasikan Kandidat ke Lowongan Ini</h2>
     <form method="POST" action="{{ route('admin.lowongan.rekomendasi', $lowongan) }}" class="grid grid-cols-1 md:grid-cols-4 gap-3">
         @csrf
         <select name="alumni_id" class="input text-xs md:col-span-2" required>

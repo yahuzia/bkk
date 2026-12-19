@@ -58,6 +58,11 @@ class AdminUserController extends Controller
             'jurusan_id' => ['nullable', 'exists:jurusans,id'],
         ]);
 
+        $role = Role::find($data['role_id']);
+        if ($role?->name === 'guru_kaprog' && empty($data['jurusan_id'])) {
+            return back()->withInput()->with('error', 'Akun Guru / Kaprog wajib memilih jurusan binaannya.');
+        }
+
         $user = User::create([
             'name' => $data['name'],
             'email' => $data['email'],
@@ -92,6 +97,11 @@ class AdminUserController extends Controller
 
         if (! empty($data['email']) && User::where('email', $data['email'])->where('id', '!=', $user->id)->exists()) {
             return back()->with('error', 'Email tersebut sudah digunakan oleh akun lain.');
+        }
+
+        $role = Role::find($data['role_id']);
+        if ($role?->name === 'guru_kaprog' && empty($data['jurusan_id'])) {
+            return back()->withInput()->with('error', 'Akun Guru / Kaprog wajib memilih jurusan binaannya.');
         }
 
         $isActive = $user->id === Auth::id() ? true : $request->boolean('is_active');

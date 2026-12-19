@@ -615,40 +615,58 @@ class LowonganController extends Controller
     {
         $this->authorizeAdmin();
         $lowongan->load(['lamarans.alumni.user', 'lamarans.alumni.jurusan', 'perusahaan', 'recommendations.alumni.user', 'recommendations.alumni.jurusan']);
-        $kandidats = $matcher->match(['lowongan' => $lowongan])->take(200);
+
+        $user = Auth::user();
+        $kaprogJurusanId = ($user && $user->hasRole('guru_kaprog') && ! $user->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah']))
+            ? $user->jurusan_id
+            : null;
+
+        $kandidats = $matcher->match([
+            'lowongan' => $lowongan,
+            'jurusan_id' => $kaprogJurusanId,
+        ])->take(200);
 
         return view('admin.lowongan.pelamar', compact('lowongan', 'kandidats'));
     }
 
     public function adminRecommendCandidate(Request $request, Lowongan $lowongan)
     {
-        $this->authorizeAdminManage();
+        $user = Auth::user();
+        abort_unless($user && $user->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog']), 403);
+
         $data = $request->validate([
             'alumni_id' => ['required', 'exists:alumnis,id'],
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $alumni = Alumni::with('user')->findOrFail($data['alumni_id']);
+        $isKaprogOnly = $user->hasRole('guru_kaprog') && ! $user->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah']);
+        if ($isKaprogOnly && $user->jurusan_id) {
+            abort_unless($alumni->jurusan_id === $user->jurusan_id, 403, 'Kaprog hanya dapat merekomendasikan alumni dari jurusan binaannya.');
+        }
+
         $rec = LowonganRecommendation::updateOrCreate(
             ['lowongan_id' => $lowongan->id, 'alumni_id' => $data['alumni_id']],
             ['rekomendasi_oleh' => Auth::id(), 'catatan' => $data['catatan'] ?? null]
         );
-        $alumni = Alumni::with('user')->find($data['alumni_id']);
-        if ($alumni?->user) {
+        if ($alumni->user) {
+            $senderLabel = $isKaprogOnly ? 'Kaprog Jurusan' : 'Staf BKK';
             $alumni->user->notify(new BkkNotification(
-                'Rekomendasi Lowongan dari BKK',
-                "Staf BKK merekomendasikan Anda untuk melamar lowongan '{$lowongan->judul}'.",
+                'Rekomendasi Lowongan dari ' . $senderLabel,
+                "{$senderLabel} merekomendasikan Anda untuk melamar lowongan '{$lowongan->judul}'.",
                 route('lowongan.show', $lowongan),
                 'info'
             ));
         }
         if ($lowongan->perusahaan?->user) {
             $lowongan->perusahaan->user->notify(new BkkNotification(
-                'Rekomendasi Kandidat dari BKK',
-                "BKK merekomendasikan {$alumni?->user?->name} untuk posisi '{$lowongan->judul}'.",
+                'Rekomendasi Kandidat dari Sekolah',
+                "Sekolah merekomendasikan {$alumni->user?->name} untuk posisi '{$lowongan->judul}'.",
                 route('perusahaan.lowongan.pelamar', $lowongan),
                 'info'
             ));
         }
-        ActivityLog::record('rekomendasi_kandidat', "BKK merekomendasikan alumni #{$data['alumni_id']} ke lowongan {$lowongan->judul}.", $rec);
+        ActivityLog::record('rekomendasi_kandidat', "Merekomendasikan alumni #{$data['alumni_id']} ke lowongan {$lowongan->judul}.", $rec);
 
         return back()->with('success', 'Kandidat berhasil direkomendasikan ke perusahaan.');
     }

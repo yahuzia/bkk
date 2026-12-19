@@ -27,7 +27,7 @@
                 </select>
             </div>
             <div>
-                <label class="label">Jurusan (khusus Guru/Kaprog)</label>
+                <label class="label">Jurusan (wajib untuk Guru/Kaprog)</label>
                 <select class="input" name="jurusan_id">
                     <option value="">- Semua / Tidak dibatasi -</option>
                     @foreach($jurusans as $j)

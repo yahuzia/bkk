@@ -6,7 +6,7 @@
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
     <div>
         <h1 class="text-2xl font-bold text-slate-900">Data PKL / Magang</h1>
-        <p class="text-sm text-slate-600">Catatan Praktik Kerja Lapangan siswa (kaprog dapat mengimpor data CSV PKL jurusan binaannya).</p>
+        <p class="text-sm text-slate-600">Catatan Praktik Kerja Lapangan siswa (kaprog dapat mengelola &amp; mengimpor data CSV PKL jurusan binaannya).</p>
     </div>
     <div class="flex flex-wrap gap-2">
         @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog', 'kepala_sekolah']))
@@ -14,8 +14,6 @@
         @endif
         @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog']))
             <a href="{{ route('admin.pkl.import') }}" class="btn-secondary"><i class="fas fa-file-import"></i><span>Impor CSV</span></a>
-        @endif
-        @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
             <a href="{{ route('admin.pkl.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Tambah PKL</span></a>
         @endif
         <a href="{{ route('admin.dashboard') }}" class="btn-secondary">Kembali</a>
@@ -60,7 +58,7 @@
                         <span class="badge {{ $p->status === 'selesai' ? 'badge-green' : ($p->status === 'dibatalkan' ? 'badge-red' : 'badge-blue') }}">{{ ucfirst($p->status) }}</span>
                     </td>
                     <td class="py-3">
-                        @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+                        @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog']))
                             <div class="flex items-center gap-3 text-xs font-semibold">
                                 <a class="text-brand-600 hover:underline" href="{{ route('admin.pkl.edit', $p) }}">Edit</a>
                                 <form method="POST" action="{{ route('admin.pkl.destroy', $p) }}" onsubmit="return confirm('Hapus data PKL {{ $p->nama_siswa }}?')">

@@ -13,7 +13,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PklController extends Controller
 {
     private function admin(){ abort_unless(Auth::user() && Auth::user()->hasAnyRole(['admin','staff_bkk','kepala_sekolah','guru_kaprog']),403); }
-    private function manage(){ abort_unless(Auth::user() && Auth::user()->hasAnyRole(['admin','staff_bkk']),403); }
+    private function manage(?Pkl $pkl = null): void
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog']), 403);
+        if ($pkl && ($kaprogJurusan = $this->kaprogJurusanId())) {
+            abort_unless($pkl->jurusan_id === $kaprogJurusan, 403, 'Anda hanya dapat mengelola data PKL jurusan binaan Anda.');
+        }
+    }
     private function authorizeImport(){ abort_unless(Auth::user() && Auth::user()->hasAnyRole(['admin','staff_bkk','guru_kaprog']),403); }
 
     private function kaprogJurusanId(): ?int
@@ -38,15 +45,62 @@ class PklController extends Controller
         return view('admin.pkl.index', compact('pkls'));
     }
 
-    public function create(){ $this->manage(); $jurusans=Jurusan::orderBy('nama')->get(); $perusahaans=Perusahaan::orderBy('nama_perusahaan')->get(); return view('admin.pkl.form',['pkl'=>new Pkl(),'jurusans'=>$jurusans,'perusahaans'=>$perusahaans]); }
+    public function create()
+    {
+        $this->manage();
+        $kaprogJurusan = $this->kaprogJurusanId();
+        $jurusans = $kaprogJurusan ? Jurusan::where('id', $kaprogJurusan)->get() : Jurusan::orderBy('nama')->get();
+        $perusahaans = Perusahaan::orderBy('nama_perusahaan')->get();
 
-    public function store(Request $r){ $this->manage(); $p=Pkl::create($this->validateData($r)); ActivityLog::record('pkl_buat','Data PKL ditambah: '.$p->nama_siswa,$p); return redirect()->route('admin.pkl.index')->with('success','Data PKL disimpan.'); }
+        return view('admin.pkl.form', [
+            'pkl' => new Pkl(['jurusan_id' => $kaprogJurusan]),
+            'jurusans' => $jurusans,
+            'perusahaans' => $perusahaans,
+        ]);
+    }
 
-    public function edit(Pkl $pkl){ $this->manage(); $jurusans=Jurusan::orderBy('nama')->get(); $perusahaans=Perusahaan::orderBy('nama_perusahaan')->get(); return view('admin.pkl.form',['pkl'=>$pkl,'jurusans'=>$jurusans,'perusahaans'=>$perusahaans]); }
+    public function store(Request $r)
+    {
+        $this->manage();
+        $payload = $this->validateData($r);
+        if ($kaprogJurusan = $this->kaprogJurusanId()) {
+            $payload['jurusan_id'] = $kaprogJurusan;
+        }
+        $p = Pkl::create($payload);
+        ActivityLog::record('pkl_buat', 'Data PKL ditambah: '.$p->nama_siswa, $p);
 
-    public function update(Request $r, Pkl $pkl){ $this->manage(); $pkl->update($this->validateData($r)); return redirect()->route('admin.pkl.index')->with('success','Data PKL diperbarui.'); }
+        return redirect()->route('admin.pkl.index')->with('success', 'Data PKL disimpan.');
+    }
 
-    public function destroy(Pkl $pkl){ $this->manage(); $pkl->delete(); return back()->with('success','Data PKL dihapus.'); }
+    public function edit(Pkl $pkl)
+    {
+        $this->manage($pkl);
+        $kaprogJurusan = $this->kaprogJurusanId();
+        $jurusans = $kaprogJurusan ? Jurusan::where('id', $kaprogJurusan)->get() : Jurusan::orderBy('nama')->get();
+        $perusahaans = Perusahaan::orderBy('nama_perusahaan')->get();
+
+        return view('admin.pkl.form', ['pkl' => $pkl, 'jurusans' => $jurusans, 'perusahaans' => $perusahaans]);
+    }
+
+    public function update(Request $r, Pkl $pkl)
+    {
+        $this->manage($pkl);
+        $payload = $this->validateData($r);
+        if ($kaprogJurusan = $this->kaprogJurusanId()) {
+            $payload['jurusan_id'] = $kaprogJurusan;
+        }
+        $pkl->update($payload);
+
+        return redirect()->route('admin.pkl.index')->with('success', 'Data PKL diperbarui.');
+    }
+
+    public function destroy(Pkl $pkl)
+    {
+        $this->manage($pkl);
+        $pkl->delete();
+
+        return back()->with('success', 'Data PKL dihapus.');
+    }
 
     public function template(): StreamedResponse
     {
