@@ -96,11 +96,11 @@
                             default => 'badge-slate',
                         };
                     @endphp
-                    <div class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-extrabold text-slate-900">{{ $comp?->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra' }}</span>
-                                <span class="badge {{ $badgeClass }}">{{ $app->status_label }}</span>
+                                <span data-q-badge class="badge {{ $badgeClass }}">{{ $app->status_label }}</span>
                             </div>
                             <div class="text-xs text-slate-600">
                                 Posisi: <strong>{{ $app->posisi_dilamar ?: '-' }}</strong> &bull; Tenant: <strong>{{ $comp?->booth_kode ?: '-' }}</strong>
@@ -122,7 +122,7 @@
                             @if($app->status === 'antre_interview')
                                 <div class="text-center px-3.5 py-2 rounded-xl bg-white border border-slate-200">
                                     <div class="text-[10px] font-bold uppercase text-slate-400">Di Depan</div>
-                                    <div class="text-xl font-black text-amber-700 tabular-nums">{{ $ahead }}</div>
+                                    <div data-q-ahead class="text-xl font-black text-amber-700 tabular-nums">{{ $ahead }}</div>
                                 </div>
                             @endif
                         </div>
@@ -162,7 +162,7 @@
             </div>
             <p id="pubCamHint" class="text-xs text-slate-500 mb-3"></p>
 
-            <form id="pubScanForm" method="POST" action="{{ route('jobfair.public.scan', $participant->token) }}" class="flex gap-2">
+            <form id="pubScanForm" method="POST" action="{{ route('jobfair.public.scan', $participant->token) }}" class="flex gap-2" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.classList.add('opacity-70');}">
                 @csrf
                 <input id="pub_qr_input" name="qr_input" value="{{ old('qr_input') }}" class="input font-mono text-xs flex-1" placeholder="Kode QR Stan / Kode Tenant" required>
                 <button type="submit" class="btn-primary text-xs shrink-0">Kirim</button>
@@ -187,7 +187,7 @@
                         @if($already)
                             <span class="badge badge-green">Antrean #{{ $already->nomor_antrean }} ({{ $already->status_label }})</span>
                         @else
-                            <form method="POST" action="{{ route('jobfair.public.pre-apply', [$participant->token, $comp]) }}">
+                            <form method="POST" action="{{ route('jobfair.public.pre-apply', [$participant->token, $comp]) }}" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.classList.add('opacity-70');}">
                                 @csrf
                                 <button type="submit" class="btn-secondary py-1 px-2.5 text-[11px]"><i class="fas fa-paper-plane text-brand-600"></i><span>Pre-Apply</span></button>
                             </form>
@@ -285,8 +285,23 @@
     stopBtn?.addEventListener('click', stopCam);
 
     @if($hasLiveQueue)
-    setInterval(() => {
-        if (!stream && !submitting) window.location.reload();
+    const statusEndpoint = @json(route('jobfair.public.ticket.status', $participant->token));
+    setInterval(async () => {
+        if (stream || submitting || document.hidden) return;
+        try {
+            const res = await fetch(statusEndpoint, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const payload = await res.json();
+            let needReload = false;
+            (payload.items || []).forEach((item) => {
+                const card = document.querySelector(`[data-app-card="${item.id}"]`);
+                if (!card) { needReload = true; return; }
+                if (card.dataset.status !== item.status) { needReload = true; return; }
+                const aheadEl = card.querySelector('[data-q-ahead]');
+                if (aheadEl) aheadEl.textContent = item.ahead_count;
+            });
+            if (needReload) window.location.reload();
+        } catch (e) {}
     }, 20000);
     @endif
 })();

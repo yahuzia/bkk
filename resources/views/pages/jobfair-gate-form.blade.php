@@ -25,7 +25,7 @@
                 <div class="mt-1 text-blue-800">Sudah daftar online dari rumah? Masukkan <strong>No. HP / NIK</strong> yang sama untuk mengaktifkan status Hadir.</div>
             </div>
 
-            <form method="POST" action="{{ route('jobfair.gate.store', $event->gate_token) }}" enctype="multipart/form-data" class="space-y-4">
+            <form method="POST" action="{{ route('jobfair.gate.store', $event->gate_token) }}" enctype="multipart/form-data" class="space-y-4" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.classList.add('opacity-70');b.innerHTML='<span>Memproses Check-In...</span>';}">
                 @csrf
                 <div>
                     <label class="label">Nama Lengkap *</label>

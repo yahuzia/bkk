@@ -10,6 +10,7 @@ services:
     environment:
       DB_HOST: laravel-db
       DB_PORT: 3306
+      QUEUE_CONNECTION: database
     command: >
       bash -lc "
         echo 'Waiting for database...';
@@ -26,6 +27,7 @@ services:
         php artisan config:cache;
         php artisan route:cache;
         php artisan view:cache;
+        (while true; do php /var/www/artisan queue:work --sleep=3 --tries=2 --max-time=1800 --memory=128 --quiet; sleep 2; done) &
         php-fpm -D;
         exec nginx -g 'daemon off;'
       "

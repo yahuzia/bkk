@@ -5,9 +5,12 @@ namespace App\Providers;
 use App\Models\EmailLog;
 use App\Models\SiteSetting;
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +25,38 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         URL::forceScheme('https');
+
+        // Rate limiter ramah Wi-Fi sekolah/NAT: batasi per-HP/akun/tiket agar double-tap terblokir tanpa memblokir peserta lain di IP yang sama
+        RateLimiter::for('jobfair-register', function (Request $request) {
+            $identity = strtolower(trim((string) ($request->input('umum_phone') ?: $request->input('kode_atau_hp') ?: $request->input('umum_nik') ?: 'anon')));
+
+            return [
+                Limit::perMinute(10)->by($identity.'|'.$request->ip()),
+                Limit::perMinute(240)->by('ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('jobfair-scan', function (Request $request) {
+            $key = $request->user()?->id
+                ? 'user:'.$request->user()->id
+                : 'tok:'.strtoupper((string) ($request->route('token') ?: $request->ip()));
+
+            return [
+                Limit::perMinute(30)->by($key),
+                Limit::perMinute(300)->by('ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('jobfair-status', function (Request $request) {
+            $key = $request->user()?->id
+                ? 'user:'.$request->user()->id
+                : 'tok:'.strtoupper((string) ($request->route('token') ?: $request->ip()));
+
+            return [
+                Limit::perMinute(20)->by($key),
+                Limit::perMinute(360)->by('ip:'.$request->ip()),
+            ];
+        });
         try {
             $settings = Cache::get('bkk_site_settings');
             if ($settings === null && Schema::hasTable('site_settings')) {

@@ -17,6 +17,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -605,6 +607,22 @@ class JobFairController extends Controller
         return view('pages.jobfair-public-ticket', compact('participant', 'event', 'applications', 'companies'));
     }
 
+    public function publicTicketStatusJson(string $token)
+    {
+        $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
+            ->where('tipe_peserta', 'umum')
+            ->firstOrFail(['id', 'job_fair_id', 'token']);
+
+        $applications = $this->enrichWalkInQueueStats(
+            JobFairApplication::with(['company.perusahaan'])
+                ->where('job_fair_participant_id', $participant->id)
+                ->latest('updated_at')
+                ->get()
+        );
+
+        return response()->json($this->formatWalkInQueuePayload($applications));
+    }
+
     public function publicPreApplyBooth(Request $request, string $token, JobFairCompany $company)
     {
         $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
@@ -740,6 +758,21 @@ class JobFairController extends Controller
             ->get();
 
         return view('alumni.walk-in-interview', compact('alumni', 'applications', 'openWalkInCompanies', 'checkedInEventIds', 'unCheckedEvents'));
+    }
+
+    public function alumniWalkInStatusJson()
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 403);
+
+        $applications = $this->enrichWalkInQueueStats(
+            JobFairApplication::with(['company.perusahaan'])
+                ->where('alumni_id', $alumni->id)
+                ->latest('updated_at')
+                ->get()
+        );
+
+        return response()->json($this->formatWalkInQueuePayload($applications));
     }
 
     public function alumniScanBooth(Request $request)
@@ -919,22 +952,33 @@ class JobFairController extends Controller
             ->where('perusahaan_id', $perusahaan->id)
             ->firstOrFail();
 
-        JobFairApplication::where('job_fair_company_id', $company->id)
-            ->where('status', 'sedang_interview')
-            ->update(['status' => 'selesai']);
+        $next = DB::transaction(function () use ($company) {
+            JobFairCompany::whereKey($company->id)->lockForUpdate()->first();
 
-        $next = JobFairApplication::with(['alumni.user', 'participant', 'lamaran'])
-            ->where('job_fair_company_id', $company->id)
-            ->where('status', 'antre_interview')
-            ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
-            ->orderBy('id')
-            ->first();
+            JobFairApplication::where('job_fair_company_id', $company->id)
+                ->where('status', 'sedang_interview')
+                ->update(['status' => 'selesai']);
+
+            $candidate = JobFairApplication::with(['alumni.user', 'participant', 'lamaran'])
+                ->where('job_fair_company_id', $company->id)
+                ->where('status', 'antre_interview')
+                ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+                ->orderBy('id')
+                ->first();
+
+            if ($candidate) {
+                $candidate->update(['status' => 'sedang_interview']);
+            }
+
+            return $candidate;
+        });
+
+        $this->forgetBoothQueueCache($company->id);
 
         if (! $next) {
             return back()->with('warning', 'Tidak ada peserta berstatus Antre Interview untuk dipanggil.');
         }
 
-        $next->update(['status' => 'sedang_interview']);
         $this->syncBoothLamaranStatus($next, 'wawancara');
 
         $ruang = $company->ruang_interview ? " di {$company->ruang_interview}" : '';
@@ -968,14 +1012,24 @@ class JobFairController extends Controller
         $nama = $application->nama_pelamar;
 
         if ($data['action'] === 'walk_in') {
-            if (! $application->nomor_antrean) {
-                $application->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
-            }
-            $application->status = 'antre_interview';
-            if (! empty($data['catatan'])) {
-                $application->catatan = $data['catatan'];
-            }
-            $application->save();
+            DB::transaction(function () use ($application, $company, $data) {
+                JobFairCompany::whereKey($company->id)->lockForUpdate()->first();
+                $fresh = JobFairApplication::whereKey($application->id)->firstOrFail();
+
+                if (! $fresh->nomor_antrean) {
+                    $fresh->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
+                }
+                $fresh->status = 'antre_interview';
+                if (! empty($data['catatan'])) {
+                    $fresh->catatan = $data['catatan'];
+                }
+                $fresh->save();
+                $application->nomor_antrean = $fresh->nomor_antrean;
+                $application->status = $fresh->status;
+                $application->catatan = $fresh->catatan;
+            });
+
+            $this->forgetBoothQueueCache($company->id);
             $this->syncBoothLamaranStatus($application, 'wawancara');
 
             if ($application->alumni?->user) {
@@ -997,6 +1051,7 @@ class JobFairController extends Controller
                 'status' => 'selesai',
                 'catatan' => $data['catatan'] ?? 'Lolos berkas stan, lanjut tahap Tes.',
             ]);
+            $this->forgetBoothQueueCache($company->id);
             $this->syncBoothLamaranStatus($application, 'tes');
 
             if ($application->alumni?->user) {
@@ -1044,6 +1099,9 @@ class JobFairController extends Controller
             'status' => $data['status'],
             'catatan' => $data['catatan'] ?? $application->catatan,
         ]);
+        if ($application->job_fair_company_id) {
+            $this->forgetBoothQueueCache((int) $application->job_fair_company_id);
+        }
 
         if (in_array($data['status'], ['antre_interview', 'sedang_interview'], true)) {
             $this->syncBoothLamaranStatus($application, 'wawancara');
@@ -1126,6 +1184,7 @@ class JobFairController extends Controller
         }
 
         if ($application->company) {
+            $this->forgetBoothQueueCache($application->company->id);
             $this->notifyUpcomingWalkInQueue($application->company);
         }
 
@@ -1145,6 +1204,9 @@ class JobFairController extends Controller
             'status' => 'menunggu',
             'catatan' => \Illuminate\Support\Str::limit($note, 490, ''),
         ]);
+        if ($application->job_fair_company_id) {
+            $this->forgetBoothQueueCache((int) $application->job_fair_company_id);
+        }
 
         return back()->with('success', "{$application->nama_pelamar} dilewati sementara ke daftar Menunggu.");
     }
@@ -1373,45 +1435,54 @@ class JobFairController extends Controller
             ? $this->syncBoothLamaran($company, $alumni, $targetLamaranStatus, $customCatatan)
             : null;
 
-        $app = $alumni
-            ? JobFairApplication::firstOrNew(['job_fair_company_id' => $company->id, 'alumni_id' => $alumni->id])
-            : JobFairApplication::firstOrNew(['job_fair_company_id' => $company->id, 'job_fair_participant_id' => $participant->id]);
+        $app = DB::transaction(function () use ($company, $participant, $alumni, $lamaran, $source, $isWalkIn, $customPosisi, $customCatatan) {
+            // Kunci baris stan sesaat selama penetapan nomor antrean agar tidak pernah bentrok saat ramai
+            JobFairCompany::whereKey($company->id)->lockForUpdate()->first();
 
-        if (! $app->exists) {
-            $app->job_fair_id = $company->job_fair_id;
-            $app->alumni_id = $alumni?->id;
-            $app->job_fair_participant_id = $participant->id;
-            $app->posisi_dilamar = trim((string) $customPosisi) ?: $company->posisi_dibuka;
-            $app->catatan = $customCatatan;
-            $app->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
-        } else {
-            if (! $app->job_fair_participant_id) {
-                $app->job_fair_participant_id = $participant->id;
-            }
-            if (! $app->nomor_antrean) {
-                $app->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
-            }
-        }
+            $entry = $alumni
+                ? JobFairApplication::firstOrNew(['job_fair_company_id' => $company->id, 'alumni_id' => $alumni->id])
+                : JobFairApplication::firstOrNew(['job_fair_company_id' => $company->id, 'job_fair_participant_id' => $participant->id]);
 
-        $app->lamaran_id = $lamaran?->id;
+            if (! $entry->exists) {
+                $entry->job_fair_id = $company->job_fair_id;
+                $entry->alumni_id = $alumni?->id;
+                $entry->job_fair_participant_id = $participant->id;
+                $entry->posisi_dilamar = trim((string) $customPosisi) ?: $company->posisi_dibuka;
+                $entry->catatan = $customCatatan;
+                $entry->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
+            } else {
+                if (! $entry->job_fair_participant_id) {
+                    $entry->job_fair_participant_id = $participant->id;
+                }
+                if (! $entry->nomor_antrean) {
+                    $entry->nomor_antrean = (int) JobFairApplication::where('job_fair_company_id', $company->id)->max('nomor_antrean') + 1;
+                }
+            }
 
-        if ($source === 'pre_apply') {
-            if (! $app->exists) {
-                $app->status = 'menunggu';
-            }
-        } elseif ($isWalkIn) {
-            if (! in_array($app->status, ['sedang_interview', 'selesai'], true)) {
-                $app->status = 'antre_interview';
-            }
-            $app->scanned_at = $app->scanned_at ?? now();
-        } else {
-            if (! in_array($app->status, ['antre_interview', 'sedang_interview', 'selesai'], true)) {
-                $app->status = 'menunggu';
-            }
-            $app->scanned_at = $app->scanned_at ?? now();
-        }
+            $entry->lamaran_id = $lamaran?->id;
 
-        $app->save();
+            if ($source === 'pre_apply') {
+                if (! $entry->exists) {
+                    $entry->status = 'menunggu';
+                }
+            } elseif ($isWalkIn) {
+                if (! in_array($entry->status, ['sedang_interview', 'selesai'], true)) {
+                    $entry->status = 'antre_interview';
+                }
+                $entry->scanned_at = $entry->scanned_at ?? now();
+            } else {
+                if (! in_array($entry->status, ['antre_interview', 'sedang_interview', 'selesai'], true)) {
+                    $entry->status = 'menunggu';
+                }
+                $entry->scanned_at = $entry->scanned_at ?? now();
+            }
+
+            $entry->save();
+
+            return $entry;
+        });
+
+        $this->forgetBoothQueueCache($company->id);
 
         $companyName = $company->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra';
         $pelamarName = $participant->nama_peserta;
@@ -1493,7 +1564,7 @@ class JobFairController extends Controller
             if ($cvPath && Storage::disk('local')->exists($cvPath)) {
                 Storage::disk('local')->delete($cvPath);
             }
-            $stored = $this->images->storeDocument($request->file('umum_cv'), 'jobfair-umum-cv', 'local');
+            $stored = $this->images->storeDocument($request->file('umum_cv'), 'jobfair-umum-cv', 'local', asyncPdf: true);
             $cvPath = $stored['path'];
         }
 
@@ -1561,35 +1632,88 @@ class JobFairController extends Controller
 
     private function enrichWalkInQueueStats(Collection $applications): Collection
     {
-        return $applications->map(function (JobFairApplication $app) {
-            $companyId = $app->job_fair_company_id;
-            $currentServing = JobFairApplication::where('job_fair_company_id', $companyId)
-                ->where('status', 'sedang_interview')
-                ->orderBy('nomor_antrean')
-                ->first();
+        $snapshots = [];
 
-            $interviewingCount = $currentServing ? 1 : 0;
-            $waitingAhead = 0;
+        return $applications->map(function (JobFairApplication $app) use (&$snapshots) {
+            $companyId = (int) $app->job_fair_company_id;
+            $snap = $snapshots[$companyId] ??= $this->getBoothQueueSnapshot($companyId);
+
+            $currentServingNo = $snap['current_serving_no'];
+            $interviewingCount = $currentServingNo ? 1 : 0;
+            $aheadCount = 0;
+
             if ($app->status === 'antre_interview') {
-                $waitingAhead = JobFairApplication::where('job_fair_company_id', $companyId)
-                    ->where('status', 'antre_interview')
-                    ->where(function ($q) use ($app) {
-                        $q->where('nomor_antrean', '<', $app->nomor_antrean ?? 999999)
-                          ->orWhere(function ($w) use ($app) {
-                              $w->where('nomor_antrean', $app->nomor_antrean)->where('id', '<', $app->id);
-                          });
-                    })
-                    ->count();
+                $posIndex = $snap['waiting_positions'][$app->id] ?? null;
+                if ($posIndex !== null) {
+                    $aheadCount = $posIndex + $interviewingCount;
+                } else {
+                    $aheadCount = $interviewingCount;
+                }
             }
 
-            $app->setAttribute('current_serving_no', $currentServing?->nomor_antrean);
-            $app->setAttribute('ahead_count', $app->status === 'antre_interview' ? ($waitingAhead + $interviewingCount) : 0);
-            $app->setAttribute('total_active_queue', JobFairApplication::where('job_fair_company_id', $companyId)
-                ->whereIn('status', ['antre_interview', 'sedang_interview'])
-                ->count());
+            $app->setAttribute('current_serving_no', $currentServingNo);
+            $app->setAttribute('ahead_count', $aheadCount);
+            $app->setAttribute('total_active_queue', $snap['total_active_queue']);
 
             return $app;
         });
+    }
+
+    /**
+     * Ambil snapshot antrean stan dari cache (maks 10 detik) agar polling ratusan peserta sangat ringan.
+     *
+     * @return array{current_serving_no: ?int, waiting_positions: array<int, int>, total_active_queue: int}
+     */
+    private function getBoothQueueSnapshot(int $companyId): array
+    {
+        return Cache::remember("jobfair:booth_queue:{$companyId}", 10, function () use ($companyId) {
+            $currentServing = JobFairApplication::where('job_fair_company_id', $companyId)
+                ->where('status', 'sedang_interview')
+                ->orderBy('nomor_antrean')
+                ->value('nomor_antrean');
+
+            $waitingIds = JobFairApplication::where('job_fair_company_id', $companyId)
+                ->where('status', 'antre_interview')
+                ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
+                ->orderBy('id')
+                ->pluck('id')
+                ->values()
+                ->all();
+
+            return [
+                'current_serving_no' => $currentServing ? (int) $currentServing : null,
+                'waiting_positions' => array_flip($waitingIds),
+                'total_active_queue' => count($waitingIds) + ($currentServing ? 1 : 0),
+            ];
+        });
+    }
+
+    private function forgetBoothQueueCache(int $companyId): void
+    {
+        Cache::forget("jobfair:booth_queue:{$companyId}");
+    }
+
+    private function formatWalkInQueuePayload(Collection $applications): array
+    {
+        return [
+            'has_live_queue' => $applications->whereIn('status', ['antre_interview', 'sedang_interview'])->isNotEmpty(),
+            'items' => $applications->map(function (JobFairApplication $app) {
+                $ahead = (int) ($app->ahead_count ?? 0);
+                $isNow = $app->status === 'sedang_interview';
+                $isSoon = $app->status === 'antre_interview' && $ahead <= 3;
+
+                return [
+                    'id' => $app->id,
+                    'status' => $app->status,
+                    'status_label' => $app->status_label,
+                    'nomor_antrean' => $app->nomor_antrean,
+                    'current_serving_no' => $app->current_serving_no,
+                    'ahead_count' => $ahead,
+                    'is_now' => $isNow,
+                    'is_soon' => $isSoon,
+                ];
+            })->values()->all(),
+        ];
     }
 
     private function servePublicCvFile(JobFairParticipant $participant, bool $inline = false)

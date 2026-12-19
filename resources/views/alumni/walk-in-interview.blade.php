@@ -52,12 +52,12 @@
                             default => 'badge-slate',
                         };
                     @endphp
-                    <div class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 sm:p-5">
+                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 sm:p-5">
                         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div class="space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="text-base font-extrabold text-slate-900">{{ $comp?->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra' }}</span>
-                                    <span class="badge {{ $badgeClass }}">{{ $app->status_label }}</span>
+                                    <span data-q-badge class="badge {{ $badgeClass }}">{{ $app->status_label }}</span>
                                     @if($comp?->butuh_ruang_interview)
                                         <span class="badge badge-green">Walk-In Interview</span>
                                     @endif
@@ -86,13 +86,13 @@
                                 @if(in_array($app->status, ['antre_interview', 'sedang_interview'], true))
                                     <div class="rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-center min-w-[105px]">
                                         <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sedang Masuk</div>
-                                        <div class="text-xl font-black tabular-nums text-slate-900">
+                                        <div data-q-serving class="text-xl font-black tabular-nums text-slate-900">
                                             {{ $app->current_serving_no ? '#'.$app->current_serving_no : 'Belum mulai' }}
                                         </div>
                                     </div>
                                     <div class="rounded-xl {{ $isNow ? 'bg-brand-600 text-white border-brand-600' : ($isSoon ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-900 text-white border-slate-900') }} border px-4 py-2.5 text-center min-w-[120px]">
                                         <div class="text-[10px] font-bold uppercase tracking-wider opacity-85">{{ $isNow ? 'Giliran' : 'Di Depan Anda' }}</div>
-                                        <div class="text-xl font-black tabular-nums">
+                                        <div data-q-ahead class="text-xl font-black tabular-nums">
                                             @if($isNow)
                                                 SEKARANG
                                             @elseif($ahead === 0)
@@ -180,7 +180,7 @@
                 <p class="text-xs text-slate-500">Masukkan kode QR stan (misal <code class="text-slate-800">STAN-XXXX</code>) atau kode tenant (misal <code class="text-slate-800">Tenant A-01</code>) untuk melamar otomatis.</p>
             </div>
 
-            <form id="walkinScanForm" method="POST" action="{{ route('alumni.walk-in-interview.scan') }}" class="space-y-3">
+            <form id="walkinScanForm" method="POST" action="{{ route('alumni.walk-in-interview.scan') }}" class="space-y-3" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.classList.add('opacity-70');}">
                 @csrf
                 <div>
                     <label class="label">Kode QR Stan / Kode Tenant</label>
@@ -314,11 +314,28 @@
     });
 
     @if($hasLiveQueue)
-        // Muat ulang otomatis setiap 20 detik selama kamera tidak aktif agar hitungan antrean selalu mutakhir
-        setInterval(() => {
-            if (!stream && !submitting) {
-                window.location.reload();
-            }
+        // Polling ringan JSON setiap 20 detik saat tab aktif & kamera tidak dipakai
+        const statusEndpoint = @json(route('alumni.walk-in-interview.status'));
+        setInterval(async () => {
+            if (stream || submitting || document.hidden) return;
+            try {
+                const res = await fetch(statusEndpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                if (!res.ok) return;
+                const payload = await res.json();
+                let needReload = false;
+                (payload.items || []).forEach((item) => {
+                    const card = document.querySelector(`[data-app-card="${item.id}"]`);
+                    if (!card) { needReload = true; return; }
+                    if (card.dataset.status !== item.status) { needReload = true; return; }
+                    const servEl = card.querySelector('[data-q-serving]');
+                    if (servEl) servEl.textContent = item.current_serving_no ? `#${item.current_serving_no}` : 'Belum mulai';
+                    const aheadEl = card.querySelector('[data-q-ahead]');
+                    if (aheadEl && !item.is_now) {
+                        aheadEl.textContent = item.ahead_count === 0 ? 'Berikutnya!' : `${item.ahead_count} peserta`;
+                    }
+                });
+                if (needReload) window.location.reload();
+            } catch (e) {}
         }, 20000);
     @endif
 })();

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\OptimizePdfJob;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -96,6 +97,7 @@ class ImageService
 
     /**
      * Store a document (image -> compressed WebP, PDF -> compressed PDF via Ghostscript when available).
+     * When $asyncPdf is true, PDFs are saved immediately and queued for background Ghostscript optimization.
      *
      * @return array{path:string,original_name:string,mime:string,original_size:int,compressed_size:int}
      */
@@ -106,6 +108,7 @@ class ImageService
         int $maxWidth = 1400,
         int $quality = 82,
         ?int $targetMaxBytes = 400_000,
+        bool $asyncPdf = false,
     ): array {
         $ext = strtolower($file->getClientOriginalExtension());
         if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
@@ -113,6 +116,19 @@ class ImageService
         }
 
         if ($ext === 'pdf') {
+            if ($asyncPdf) {
+                $stored = $this->storeOriginal($file, $dir, $disk);
+                if ($stored['compressed_size'] > 512_000) {
+                    try {
+                        OptimizePdfJob::dispatch($stored['path'], $disk);
+                    } catch (Throwable) {
+                        // Biarkan berkas asli tetap aman tersimpan bila antrean background tidak tersedia
+                    }
+                }
+
+                return $stored;
+            }
+
             return $this->storePdfCompressed($file, $dir, $disk);
         }
 
@@ -128,52 +144,106 @@ class ImageService
     {
         $originalSize = (int) ($file->getSize() ?: 0);
         $realPath = $file->getRealPath();
-        $gsBinary = $this->findGhostscriptBinary();
 
-        if ($gsBinary && $realPath && function_exists('exec')) {
-            $tmpOut = tempnam(sys_get_temp_dir(), 'pdfopt_').'.pdf';
-            $cmd = escapeshellarg($gsBinary)
-                .' -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=/ebook'
-                .' -dNOPAUSE -dQUIET -dBATCH -dDetectDuplicateImages=true -dCompressFonts=true'
-                .' -sOutputFile='.escapeshellarg($tmpOut)
-                .' '.escapeshellarg($realPath);
-            @exec($cmd, $out, $code);
+        if ($realPath) {
+            $optBytes = $this->compressPdfBinary($realPath, $originalSize);
+            if ($optBytes !== null) {
+                $filename = Str::uuid()->toString().'.pdf';
+                $path = trim($dir, '/').'/'.$filename;
+                Storage::disk($disk)->put($path, $optBytes);
 
-            if ($code === 0 && file_exists($tmpOut)) {
-                $optBytes = @file_get_contents($tmpOut);
-                @unlink($tmpOut);
-                if (is_string($optBytes) && str_starts_with($optBytes, '%PDF-') && ($originalSize === 0 || strlen($optBytes) < $originalSize)) {
-                    $filename = Str::uuid()->toString().'.pdf';
-                    $path = trim($dir, '/').'/'.$filename;
-                    Storage::disk($disk)->put($path, $optBytes);
-
-                    return [
-                        'path' => $path,
-                        'original_name' => $file->getClientOriginalName(),
-                        'mime' => 'application/pdf',
-                        'original_size' => $originalSize,
-                        'compressed_size' => strlen($optBytes),
-                    ];
-                }
-            } elseif (file_exists($tmpOut)) {
-                @unlink($tmpOut);
+                return [
+                    'path' => $path,
+                    'original_name' => $file->getClientOriginalName(),
+                    'mime' => 'application/pdf',
+                    'original_size' => $originalSize,
+                    'compressed_size' => strlen($optBytes),
+                ];
             }
         }
 
         return $this->storeOriginal($file, $dir, $disk);
     }
 
+    /**
+     * Optimalkan file PDF yang sudah tersimpan di disk tanpa mengubah path atau metadata DB.
+     */
+    public function optimizeStoredPdf(string $path, string $disk = 'local'): bool
+    {
+        $storage = Storage::disk($disk);
+        if (! $storage->exists($path)) {
+            return false;
+        }
+
+        $originalSize = (int) $storage->size($path);
+        if ($originalSize <= 512_000) {
+            return false;
+        }
+
+        $fullPath = $storage->path($path);
+        if (! is_file($fullPath)) {
+            return false;
+        }
+
+        $optBytes = $this->compressPdfBinary($fullPath, $originalSize);
+        if ($optBytes === null) {
+            return false;
+        }
+
+        return $storage->put($path, $optBytes);
+    }
+
+    /**
+     * Jalankan kompresi Ghostscript ke file sementara lalu kembalikan biner hanya jika ukurannya lebih kecil.
+     */
+    private function compressPdfBinary(string $sourcePath, int $originalSize): ?string
+    {
+        $gsBinary = $this->findGhostscriptBinary();
+        if (! $gsBinary || ! is_file($sourcePath) || ! function_exists('exec')) {
+            return null;
+        }
+
+        $tmpOut = tempnam(sys_get_temp_dir(), 'pdfopt_').'.pdf';
+        try {
+            $cmd = escapeshellarg($gsBinary)
+                .' -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=/ebook'
+                .' -dNOPAUSE -dQUIET -dBATCH -dDetectDuplicateImages=true -dCompressFonts=true'
+                .' -sOutputFile='.escapeshellarg($tmpOut)
+                .' '.escapeshellarg($sourcePath);
+            @exec($cmd, $out, $code);
+
+            if ($code === 0 && file_exists($tmpOut)) {
+                $optBytes = @file_get_contents($tmpOut);
+                if (is_string($optBytes) && str_starts_with($optBytes, '%PDF-') && ($originalSize === 0 || strlen($optBytes) < $originalSize)) {
+                    return $optBytes;
+                }
+            }
+        } finally {
+            if (file_exists($tmpOut)) {
+                @unlink($tmpOut);
+            }
+        }
+
+        return null;
+    }
+
     public function storeOriginal(UploadedFile $file, string $dir, string $disk = 'public'): array
     {
+        try {
+            $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream');
+        } catch (Throwable) {
+            $mime = (string) ($file->getClientMimeType() ?: 'application/octet-stream');
+        }
+        $originalSize = (int) ($file->getSize() ?: 0);
         $filename = Str::uuid()->toString().'.'.strtolower($file->getClientOriginalExtension() ?: 'bin');
         $path = $file->storeAs(trim($dir, '/'), $filename, $disk);
-        $size = Storage::disk($disk)->exists($path) ? (int) Storage::disk($disk)->size($path) : (int) ($file->getSize() ?: 0);
+        $size = Storage::disk($disk)->exists($path) ? (int) Storage::disk($disk)->size($path) : $originalSize;
 
         return [
             'path' => $path,
             'original_name' => $file->getClientOriginalName(),
-            'mime' => (string) $file->getMimeType(),
-            'original_size' => (int) ($file->getSize() ?: $size),
+            'mime' => $mime,
+            'original_size' => $originalSize ?: $size,
             'compressed_size' => $size,
         ];
     }

@@ -30,12 +30,25 @@ Route::get('/lowongan/{lowongan}', [LowonganController::class, 'show'])->name('l
 Route::post('/lowongan/{lowongan}/laporkan', [LowonganController::class, 'laporkan'])->name('lowongan.laporkan');
 Route::get('/job-fair', [JobFairController::class, 'publicList'])->name('jobfair.publik');
 Route::get('/job-fair/gerbang/{gateToken}', [JobFairController::class, 'gatePublicForm'])->name('jobfair.gate.form');
-Route::post('/job-fair/gerbang/{gateToken}', [JobFairController::class, 'gatePublicStore'])->name('jobfair.gate.store');
-Route::post('/job-fair/{jobfair}/daftar-umum', [JobFairController::class, 'registerPublic'])->name('jobfair.public.register');
-Route::post('/job-fair/cek-tiket', [JobFairController::class, 'lookupPublicTicket'])->name('jobfair.public.lookup');
+Route::post('/job-fair/gerbang/{gateToken}', [JobFairController::class, 'gatePublicStore'])
+    ->middleware('throttle:jobfair-register')
+    ->name('jobfair.gate.store');
+Route::post('/job-fair/{jobfair}/daftar-umum', [JobFairController::class, 'registerPublic'])
+    ->middleware('throttle:jobfair-register')
+    ->name('jobfair.public.register');
+Route::post('/job-fair/cek-tiket', [JobFairController::class, 'lookupPublicTicket'])
+    ->middleware('throttle:jobfair-register')
+    ->name('jobfair.public.lookup');
 Route::get('/job-fair/tiket/{token}', [JobFairController::class, 'publicTicket'])->name('jobfair.public.ticket');
-Route::post('/job-fair/tiket/{token}/pre-apply/{company}', [JobFairController::class, 'publicPreApplyBooth'])->name('jobfair.public.pre-apply');
-Route::post('/job-fair/tiket/{token}/scan', [JobFairController::class, 'publicScanBooth'])->name('jobfair.public.scan');
+Route::get('/job-fair/tiket/{token}/status', [JobFairController::class, 'publicTicketStatusJson'])
+    ->middleware('throttle:jobfair-status')
+    ->name('jobfair.public.ticket.status');
+Route::post('/job-fair/tiket/{token}/pre-apply/{company}', [JobFairController::class, 'publicPreApplyBooth'])
+    ->middleware('throttle:jobfair-scan')
+    ->name('jobfair.public.pre-apply');
+Route::post('/job-fair/tiket/{token}/scan', [JobFairController::class, 'publicScanBooth'])
+    ->middleware('throttle:jobfair-scan')
+    ->name('jobfair.public.scan');
 Route::get('/job-fair/tiket/{token}/cv', [JobFairController::class, 'publicTicketCvDownload'])->name('jobfair.public.cv');
 Route::get('/berita', [KontenController::class, 'publicBerita'])->name('berita.publik');
 Route::get('/berita/{slug}', [KontenController::class, 'publicBeritaShow'])->name('berita.show');
@@ -245,10 +258,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/berkas-pendukung/{document}/download', [LamaranDocumentController::class, 'download'])->name('berkas-pendukung.download');
     Route::get('/berkas-pendukung/{document}/preview', [LamaranDocumentController::class, 'preview'])->name('berkas-pendukung.preview');
     Route::post('/alumni/job-fair/{jobfair}/daftar', [JobFairController::class, 'registerSelf'])->name('alumni.jobfair.register');
-    Route::post('/alumni/job-fair/stan/{company}/pre-apply', [JobFairController::class, 'preApplyBooth'])->name('alumni.jobfair.pre-apply');
+    Route::post('/alumni/job-fair/stan/{company}/pre-apply', [JobFairController::class, 'preApplyBooth'])
+        ->middleware('throttle:jobfair-scan')
+        ->name('alumni.jobfair.pre-apply');
     Route::get('/alumni/job-fair/{jobfair}/tiket', [JobFairController::class, 'myTicket'])->name('alumni.jobfair.ticket');
     Route::get('/alumni/walk-in-interview', [JobFairController::class, 'alumniWalkInIndex'])->name('alumni.walk-in-interview');
-    Route::post('/alumni/walk-in-interview/scan', [JobFairController::class, 'alumniScanBooth'])->name('alumni.walk-in-interview.scan');
+    Route::get('/alumni/walk-in-interview/status', [JobFairController::class, 'alumniWalkInStatusJson'])
+        ->middleware('throttle:jobfair-status')
+        ->name('alumni.walk-in-interview.status');
+    Route::post('/alumni/walk-in-interview/scan', [JobFairController::class, 'alumniScanBooth'])
+        ->middleware('throttle:jobfair-scan')
+        ->name('alumni.walk-in-interview.scan');
     Route::get('/alumni/cv', [CvController::class, 'show'])->name('alumni.cv');
     Route::get('/alumni/cv/download', [CvController::class, 'download'])->name('alumni.cv.download');
     Route::get('/alumni/rekomendasi', [AlumniReferralController::class, 'alumniIndex'])->name('alumni.rekomendasi.index');
