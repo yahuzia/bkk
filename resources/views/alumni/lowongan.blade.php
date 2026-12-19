@@ -14,7 +14,7 @@
 @if(!empty($hasEmptyCvProfile))
     <div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
         <span><i class="fas fa-lightbulb text-amber-600 mr-1.5"></i>Isi <strong>Keahlian, Pengalaman, dan Sertifikat</strong> di Profil/CV agar skor kecocokan lowongan lebih akurat.</span>
-        <a href="{{ route('alumni.profil') }}" class="font-bold text-amber-800 hover:underline">Lengkapi CV &rarr;</a>
+        <a href="{{ route('alumni.profil.edit') }}" class="font-bold text-amber-800 hover:underline">Lengkapi CV &rarr;</a>
     </div>
 @endif
 
