@@ -301,6 +301,41 @@
                     // Fallback silently to original file if browser canvas fails
                 }
             });
+
+            // Global show/hide toggle icon on all password fields
+            document.querySelectorAll('input[type="password"]').forEach((input) => {
+                if (input.dataset.pwToggleInit || input.dataset.noToggle !== undefined) return;
+                input.dataset.pwToggleInit = '1';
+
+                const wrapper = document.createElement('div');
+                const hasFixedWidth = /\bw-(?!full\b)\S+/.test(input.className);
+                wrapper.className = hasFixedWidth ? 'relative inline-block' : 'relative w-full';
+
+                input.parentNode.insertBefore(wrapper, input);
+                wrapper.appendChild(input);
+                input.style.paddingRight = '2.25rem';
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-slate-700 focus:outline-none cursor-pointer';
+                btn.setAttribute('aria-label', 'Tampilkan password');
+                btn.setAttribute('aria-pressed', 'false');
+                btn.title = 'Tampilkan / sembunyikan password';
+                btn.innerHTML = '<i class="far fa-eye text-sm" aria-hidden="true"></i>';
+
+                btn.addEventListener('click', () => {
+                    const show = input.type === 'password';
+                    input.type = show ? 'text' : 'password';
+                    btn.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+                    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+                    btn.innerHTML = show
+                        ? '<i class="far fa-eye-slash text-sm text-brand-600" aria-hidden="true"></i>'
+                        : '<i class="far fa-eye text-sm" aria-hidden="true"></i>';
+                    input.focus({ preventScroll: true });
+                });
+
+                wrapper.appendChild(btn);
+            });
         })();
     </script>
     @stack('scripts')
