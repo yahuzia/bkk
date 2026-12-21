@@ -173,6 +173,7 @@ class LowonganController extends Controller
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 404);
         $q = Lowongan::where('perusahaan_id', $perusahaan->id)
+            ->where('is_job_fair_bridge', false)
             ->with('jurusan')
             ->withCount([
                 'lamarans',
@@ -589,7 +590,10 @@ class LowonganController extends Controller
     public function adminIndex(Request $request)
     {
         $this->authorizeAdmin();
-        $q = Lowongan::with(['perusahaan', 'jurusan'])->withCount('lamarans')->latest();
+        $q = Lowongan::with(['perusahaan', 'jurusan'])
+            ->where('is_job_fair_bridge', false)
+            ->withCount('lamarans')
+            ->latest();
         if ($request->filled('status')) {
             $q->where('status', $request->status);
         }

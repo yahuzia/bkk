@@ -36,7 +36,12 @@
                 <tr>
                     <td class="py-3 pr-3 font-semibold text-slate-900">
                         @if($lam->lowongan)
-                            <a class="text-brand-600 hover:underline" href="{{ route('lowongan.show', $lam->lowongan) }}">{{ $lam->lowongan->judul }}</a>
+                            @if($lam->lowongan->is_job_fair_bridge)
+                                <a class="text-brand-600 hover:underline" href="{{ route('alumni.walk-in-interview') }}">{{ $lam->lowongan->judul }}</a>
+                                <span class="badge badge-amber ml-1">Stan Job Fair</span>
+                            @else
+                                <a class="text-brand-600 hover:underline" href="{{ route('lowongan.show', $lam->lowongan) }}">{{ $lam->lowongan->judul }}</a>
+                            @endif
                         @else
                             -
                         @endif

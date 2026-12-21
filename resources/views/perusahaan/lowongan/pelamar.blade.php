@@ -131,7 +131,7 @@
                     </td>
                     <td class="py-3 pr-3 space-y-1.5">
                         <a href="{{ route('perusahaan.lamaran.cv', $lam) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
-                            <i class="fas fa-file-alt"></i><span>Lihat CV &amp; Sertifikat ({{ $lam->alumni->sertifikats->count() }})</span>
+                            <i class="fas fa-file-alt"></i><span>Lihat CV &amp; Sertifikat ({{ $lam->alumni->sertifikats->count() }}{{ $lam->alumni?->portofolio_path ? ' + Portofolio' : '' }})</span>
                         </a>
                         @if($lam->status === 'diterima')
                             @php

@@ -13,11 +13,12 @@ class Lowongan extends Model
     protected $fillable = [
         'perusahaan_id', 'dibuat_oleh', 'judul', 'deskripsi', 'kualifikasi', 'jurusan_id', 'tipe',
         'lokasi', 'is_luar_negeri', 'negara_tujuan', 'program_lpk', 'durasi_pelatihan', 'skema_biaya',
-        'gaji_min', 'gaji_max', 'batas_lamaran', 'status', 'sumber', 'brosur_path',
+        'gaji_min', 'gaji_max', 'batas_lamaran', 'status', 'sumber', 'is_job_fair_bridge', 'brosur_path',
     ];
 
     protected $casts = [
         'is_luar_negeri' => 'boolean',
+        'is_job_fair_bridge' => 'boolean',
         'batas_lamaran' => 'date',
         'gaji_min' => 'decimal:0',
         'gaji_max' => 'decimal:0',
@@ -45,8 +46,10 @@ class Lowongan extends Model
 
     public function scopeAktif($q)
     {
-        return $q->where('status','aktif')->where(function($w){
-            $w->whereNull('batas_lamaran')->orWhere('batas_lamaran','>=',now()->toDateString());
-        });
+        return $q->where('status', 'aktif')
+            ->where('is_job_fair_bridge', false)
+            ->where(function ($w) {
+                $w->whereNull('batas_lamaran')->orWhere('batas_lamaran', '>=', now()->toDateString());
+            });
     }
 }

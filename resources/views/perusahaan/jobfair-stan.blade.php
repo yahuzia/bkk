@@ -165,7 +165,7 @@
                                     @if($app->is_umum)
                                         <i class="fas fa-id-card mr-1"></i>Lihat Profil{{ $app->participant?->umum_cv_path ? ' & CV' : '' }}
                                     @else
-                                        <i class="fas fa-file-alt mr-1"></i>Lihat CV ({{ $app->alumni?->sertifikats->count() ?? 0 }} sertifikat)
+                                        <i class="fas fa-file-alt mr-1"></i>Lihat CV ({{ $app->alumni?->sertifikats->count() ?? 0 }} sertifikat{{ $app->alumni?->portofolio_path ? ' + Portofolio' : '' }})
                                     @endif
                                 </a>
                             </div>

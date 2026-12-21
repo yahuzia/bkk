@@ -1977,6 +1977,7 @@ class JobFairController extends Controller
                 'tipe' => 'fulltime',
                 'status' => 'aktif',
                 'sumber' => 'perusahaan',
+                'is_job_fair_bridge' => true,
             ]);
             $lowonganId = $lowongan->id;
             $company->update(['lowongan_id' => $lowonganId]);

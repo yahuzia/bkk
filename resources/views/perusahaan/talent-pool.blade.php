@@ -141,6 +141,9 @@
                         <span><i class="far fa-envelope mr-1"></i>{{ $a->user->email ?? '-' }}</span>
                         @if($a->user?->phone)<span><i class="fas fa-phone mr-1"></i>{{ $a->user->phone }}</span>@endif
                         <span><i class="fas fa-certificate mr-1"></i>{{ $a->sertifikats->count() }} sertifikat</span>
+                        @if($a->portofolio_path)
+                            <span class="text-indigo-700 font-semibold"><i class="fas fa-folder-open mr-1"></i>Portofolio PDF</span>
+                        @endif
                     </div>
                 </div>
 

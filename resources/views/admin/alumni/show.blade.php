@@ -110,7 +110,16 @@
         </div>
 
         <div class="card">
-            <h2 class="text-base font-bold text-slate-900 mb-3">Sertifikat Alumni</h2>
+            <h2 class="text-base font-bold text-slate-900 mb-3">Sertifikat &amp; Portofolio Alumni</h2>
+            @if($alumni->portofolio_path)
+                <div class="mb-3 rounded-xl bg-indigo-50/70 border border-indigo-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i class="fas fa-folder-open text-indigo-600 shrink-0"></i>
+                        <span class="font-semibold text-slate-800 truncate">Portofolio: {{ $alumni->portofolio_asli ?: 'Portofolio.pdf' }}</span>
+                    </div>
+                    <a href="{{ route('alumni.portofolio.preview', $alumni) }}" target="_blank" class="text-brand-600 hover:underline font-semibold shrink-0">Lihat PDF</a>
+                </div>
+            @endif
             @if($alumni->sertifikats->isEmpty())
                 <p class="text-sm text-slate-500">Belum ada sertifikat.</p>
             @else
