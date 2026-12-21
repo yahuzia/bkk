@@ -13,6 +13,7 @@ use App\Models\Lowongan;
 use App\Models\User;
 use App\Notifications\BkkNotification;
 use App\Services\ImageService;
+use App\Services\TalentMatcherService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -805,15 +806,22 @@ class JobFairController extends Controller
         return $this->servePublicCvFile($participant);
     }
 
-    public function publicList()
+    public function publicList(?TalentMatcherService $matcher = null)
     {
+        $matcher ??= app(TalentMatcherService::class);
         $viewer = Auth::user();
-        $events = JobFair::with(['participants.alumni.user', 'companies.perusahaan', 'companies.applications'])
+        $events = JobFair::with(['participants.alumni.user', 'companies.perusahaan', 'companies.lowongan', 'companies.applications'])
             ->whereIn('status', ['dibuka', 'ditutup', 'selesai'])
             ->latest('tanggal_mulai')
             ->get()
             ->filter(fn (JobFair $e) => $e->isVisibleToViewer($viewer))
             ->values();
+
+        if ($viewer && $viewer->hasRole('alumni') && $viewer->alumni) {
+            foreach ($events as $ev) {
+                $matcher->scoreBoothsForAlumni($viewer->alumni, $ev->companies);
+            }
+        }
 
         return view('pages.jobfair', compact('events'));
     }
@@ -847,8 +855,9 @@ class JobFairController extends Controller
         return back()->with('success', $targetMsg);
     }
 
-    public function alumniWalkInIndex()
+    public function alumniWalkInIndex(?TalentMatcherService $matcher = null)
     {
+        $matcher ??= app(TalentMatcherService::class);
         $alumni = Auth::user()->alumni;
         abort_unless($alumni, 403, 'Hanya akun alumni/siswa yang dapat mengakses menu Walk-In Interview.');
 
@@ -859,11 +868,16 @@ class JobFairController extends Controller
                 ->get()
         );
 
-        $openWalkInCompanies = JobFairCompany::with(['jobFair', 'perusahaan'])
+        $openWalkInCompanies = JobFairCompany::with(['jobFair', 'perusahaan', 'lowongan'])
             ->whereHas('jobFair', fn ($q) => $q->where('status', 'dibuka'))
             ->where('status', '!=', 'batal')
             ->get()
             ->filter(fn (JobFairCompany $c) => $c->jobFair && $c->jobFair->isEligibleForAlumni($alumni))
+            ->values();
+
+        $matcher->scoreBoothsForAlumni($alumni, $openWalkInCompanies);
+        $openWalkInCompanies = $openWalkInCompanies
+            ->sortByDesc(fn ($c) => (int) ($c->match_score ?? 0))
             ->values();
 
         $checkedInEventIds = JobFairParticipant::where('alumni_id', $alumni->id)
@@ -962,12 +976,14 @@ class JobFairController extends Controller
         return view('perusahaan.jobfair-index', compact('perusahaan', 'registrations', 'openEvents'));
     }
 
-    public function companyBoothShow(Request $request, JobFair $jobfair)
+    public function companyBoothShow(Request $request, JobFair $jobfair, ?TalentMatcherService $matcher = null)
     {
+        $matcher ??= app(TalentMatcherService::class);
         $perusahaan = Auth::user()->resolvePerusahaan();
         abort_unless($perusahaan, 403);
 
-        $company = JobFairCompany::where('job_fair_id', $jobfair->id)
+        $company = JobFairCompany::with(['lowongan', 'perusahaan'])
+            ->where('job_fair_id', $jobfair->id)
             ->where('perusahaan_id', $perusahaan->id)
             ->firstOrFail();
 
@@ -978,6 +994,12 @@ class JobFairController extends Controller
             ->orderByRaw('COALESCE(nomor_antrean, 999999) ASC')
             ->latest()
             ->get();
+
+        foreach ($allApplications as $boothApp) {
+            $scored = $matcher->scoreBoothApplication($boothApp, $company);
+            $boothApp->match_score = $scored['score'];
+            $boothApp->match_reasons = $scored['reasons'];
+        }
 
         $currentInterview = $allApplications->firstWhere('status', 'sedang_interview');
         $queueStats = [
@@ -1015,6 +1037,8 @@ class JobFairController extends Controller
 
         if ($request->query('sort') === 'skor') {
             $applications = $applications->sortByDesc(fn ($a) => (float) ($a->skor_rata_rata ?? -1))->values();
+        } elseif ($request->query('sort') === 'cocok') {
+            $applications = $applications->sortByDesc(fn ($a) => (int) ($a->match_score ?? 0))->values();
         } else {
             $applications = $applications->values();
         }

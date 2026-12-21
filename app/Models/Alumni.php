@@ -38,6 +38,7 @@ class Alumni extends Model
     public function jurusan() { return $this->belongsTo(Jurusan::class); }
     public function sertifikats() { return $this->hasMany(Sertifikat::class); }
     public function lamarans() { return $this->hasMany(Lamaran::class); }
+    public function recommendations() { return $this->hasMany(LowonganRecommendation::class); }
     public function penempatans() { return $this->hasMany(Penempatan::class); }
     public function tracerInvitations() { return $this->hasMany(TracerInvitation::class); }
     public function contactLogs() { return $this->hasMany(AlumniContactLog::class)->latest(); }

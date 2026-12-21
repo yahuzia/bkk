@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TalentMatcherService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class CvController extends Controller
 {
-    public function show(Request $request)
+    public function show(Request $request, TalentMatcherService $matcher)
     {
         $alumni = Auth::user()->alumni;
         abort_unless($alumni, 404);
@@ -18,8 +19,9 @@ class CvController extends Controller
 
         $selectedSertifikats = $this->resolveSelectedCertificates($request, $alumni->sertifikats);
         $template = $this->resolveTemplate($request);
+        $cvAdvisor = $matcher->adviseCv($alumni);
 
-        return view('alumni.cv', compact('alumni', 'selectedSertifikats', 'template'));
+        return view('alumni.cv', compact('alumni', 'selectedSertifikats', 'template', 'cvAdvisor'));
     }
 
     public function download(Request $request)

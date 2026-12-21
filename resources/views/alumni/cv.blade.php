@@ -33,6 +33,34 @@
         </div>
     </div>
 
+    @if(!empty($cvAdvisor))
+        <div class="card no-print border-indigo-200 bg-indigo-50/50 space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold text-indigo-950 text-sm">
+                    <i class="fas fa-magic text-indigo-600 mr-1.5"></i>Smart CV Advisor: Skor Kesiapan {{ $cvAdvisor['score'] }}%
+                </div>
+                <span class="badge {{ $cvAdvisor['score'] >= 80 ? 'badge-green' : ($cvAdvisor['score'] >= 55 ? 'badge-blue' : 'badge-amber') }}">{{ $cvAdvisor['level'] }}</span>
+            </div>
+            @if(!empty($cvAdvisor['missing_keywords']))
+                <div class="text-indigo-900">
+                    Keahlian yang sering dicari lowongan jurusan Anda (tambahkan bila Anda menguasainya):
+                    <span class="inline-flex flex-wrap gap-1 ml-1">
+                        @foreach($cvAdvisor['missing_keywords'] as $mkw)
+                            <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-semibold text-indigo-800">{{ $mkw }}</span>
+                        @endforeach
+                    </span>
+                </div>
+            @endif
+            @if(!empty($cvAdvisor['tips']))
+                <ul class="list-disc pl-4 text-indigo-900 space-y-0.5">
+                    @foreach(array_slice($cvAdvisor['tips'], 0, 2) as $tip)
+                        <li>{{ $tip }}</li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    @endif
+
     @if($alumni->sertifikats->isNotEmpty())
         <div class="card no-print">
             <details>

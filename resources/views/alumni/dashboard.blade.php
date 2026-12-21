@@ -137,10 +137,26 @@
                     <div class="text-xs font-bold text-slate-800 mt-0.5">2 Kolom &amp; ATS 1 Kolom</div>
                 </div>
                 <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Kelengkapan</div>
-                    <div class="text-xs font-bold text-slate-800 mt-0.5">{{ $sertifikatCount }} Bukti Sertifikat</div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Skor Kesiapan CV</div>
+                    <div class="text-xs font-bold {{ ($cvAdvisor['score'] ?? 0) >= 80 ? 'text-emerald-700' : (($cvAdvisor['score'] ?? 0) >= 55 ? 'text-brand-700' : 'text-amber-700') }} mt-0.5">
+                        {{ $cvAdvisor['score'] ?? 0 }}% &middot; {{ $cvAdvisor['level'] ?? '-' }}
+                    </div>
                 </div>
             </div>
+            @if(!empty($cvAdvisor['missing_keywords']) || !empty($cvAdvisor['tips']))
+                <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs space-y-1.5">
+                    <div class="font-bold text-indigo-900"><i class="fas fa-magic text-indigo-600 mr-1"></i>Smart CV Advisor</div>
+                    @if(!empty($cvAdvisor['missing_keywords']))
+                        <div class="text-indigo-900">
+                            Kata kunci populer lowongan jurusan Anda yang belum muncul di CV:
+                            <span class="font-semibold">{{ implode(', ', $cvAdvisor['missing_keywords']) }}</span>
+                        </div>
+                    @endif
+                    @if(!empty($cvAdvisor['tips']))
+                        <div class="text-indigo-800">{{ $cvAdvisor['tips'][0] }}</div>
+                    @endif
+                </div>
+            @endif
         </div>
         <div class="flex flex-wrap items-center gap-2.5 pt-3 border-t border-slate-100">
             <a href="{{ route('alumni.cv') }}" class="btn-primary py-2 px-3.5 text-xs"><i class="fas fa-file-pdf"></i><span>Lihat &amp; Unduh CV</span></a>

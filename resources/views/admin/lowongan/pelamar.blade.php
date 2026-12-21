@@ -16,14 +16,25 @@
 </div>
 
 @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk', 'guru_kaprog']))
-<div class="card mb-6">
-    <h2 class="text-sm font-bold text-slate-900 mb-3">Rekomendasikan Kandidat ke Lowongan Ini</h2>
+<div class="card mb-6 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-900">Rekomendasikan Kandidat ke Lowongan Ini</h2>
+        <form method="GET" action="{{ route('admin.lowongan.pelamar', $lowongan) }}" class="inline-flex items-center gap-2 text-xs">
+            <label class="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+                <input type="checkbox" name="prioritas_belum_tersalurkan" value="1" class="rounded border-slate-300 text-brand-600" {{ !empty($prioritizeUnplaced) ? 'checked' : '' }} onchange="this.form.submit()">
+                <span>Prioritaskan alumni cocok yang belum pernah disalurkan / melamar</span>
+            </label>
+        </form>
+    </div>
     <form method="POST" action="{{ route('admin.lowongan.rekomendasi', $lowongan) }}" class="grid grid-cols-1 md:grid-cols-4 gap-3">
         @csrf
         <select name="alumni_id" class="input text-xs md:col-span-2" required>
-            <option value="">-- Pilih Alumni / Calon Lulusan (Diurutkan Kecocokan CV) --</option>
+            <option value="">-- Pilih Alumni / Calon Lulusan ({{ !empty($prioritizeUnplaced) ? 'Prioritas Belum Tersalurkan + Cocok CV' : 'Diurutkan Kecocokan CV' }}) --</option>
             @foreach($kandidats as $k)
-                <option value="{{ $k->id }}">{{ $k->user->name ?? '-' }} ({{ $k->jurusan->kode ?? '-' }} &middot; {{ $k->tahun_lulus }} &middot; {{ $k->match_score ?? 0 }}% Cocok)</option>
+                @php $expCount = (int) ($k->referral_exposure ?? 0); @endphp
+                <option value="{{ $k->id }}">
+                    {{ $k->user->name ?? '-' }} ({{ $k->jurusan->kode ?? '-' }} &middot; {{ $k->tahun_lulus }} &middot; {{ $k->match_score ?? 0 }}% Cocok &middot; {{ $expCount === 0 ? 'Belum disalurkan' : $expCount.' riwayat lamar/rek' }})
+                </option>
             @endforeach
         </select>
         <input name="catatan" class="input text-xs" placeholder="Alasan rekomendasi (opsional)...">

@@ -87,6 +87,27 @@
                             @endif
                         </div>
                         <div class="text-gray-500 text-xs">{{ $a->user->email ?? '' }}</div>
+                        @if($a->perlu_verifikasi_bkk && isset($verificationSuggestions[$a->id]))
+                            @php
+                                $sug = $verificationSuggestions[$a->id];
+                                $cand = $sug['candidate'];
+                            @endphp
+                            <div class="mt-1.5 rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 text-[11px] text-indigo-950 space-y-1">
+                                <div>
+                                    <span class="font-bold text-indigo-800"><i class="fas fa-magic mr-1"></i>Saran {{ $sug['confidence'] }}% mirip:</span>
+                                    {{ $cand->user?->name ?? '-' }} (NIS: {{ $cand->nis ?: '-' }} &middot; {{ $cand->jurusan?->kode ?? '-' }} {{ $cand->tahun_lulus }})
+                                </div>
+                                @if(auth()->user()->hasAnyRole(['admin', 'staff_bkk']))
+                                    <form method="POST" action="{{ route('admin.alumni.merge', $a) }}" onsubmit="return confirm('Gabungkan data {{ addslashes($a->user?->name ?? 'ini') }} ke data induk {{ addslashes($cand->user?->name ?? '-') }} (NIS {{ $cand->nis ?: '-' }})?')">
+                                        @csrf
+                                        <input type="hidden" name="target_id" value="{{ $cand->id }}">
+                                        <button type="submit" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px]">
+                                            <i class="fas fa-code-branch"></i><span>Gabung ke Data Induk &amp; Verifikasi</span>
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endif
                     </td>
                     <td class="py-2 pr-3 text-gray-700">{{ $a->nis ?: '-' }} / {{ $a->nisn ?: '-' }}</td>
                     <td class="py-2 pr-3 text-gray-700">{{ $a->jurusan->nama ?? '-' }}</td>

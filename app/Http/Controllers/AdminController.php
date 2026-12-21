@@ -8,16 +8,22 @@ use App\Models\AlumniContactLog;
 use App\Models\ContactMessage;
 use App\Models\EmailLog;
 use App\Models\Gallery;
+use App\Models\JobFairApplication;
+use App\Models\JobFairParticipant;
 use App\Models\Jurusan;
+use App\Models\Lamaran;
 use App\Models\Lowongan;
+use App\Models\LowonganRecommendation;
 use App\Models\LowonganReport;
 use App\Models\Perusahaan;
 use App\Models\Post;
 use App\Models\Role;
 use App\Models\Sertifikat;
 use App\Models\SiteSetting;
+use App\Models\TracerInvitation;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\TalentMatcherService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -56,11 +62,12 @@ class AdminController extends Controller
         return null;
     }
 
-    public function alumniIndex(Request $request)
+    public function alumniIndex(Request $request, TalentMatcherService $matcher)
     {
         $this->authorizeAdmin();
         $q = Alumni::with(['user','jurusan'])->latest();
-        if ($kaprogJurusan = $this->kaprogJurusanId()) {
+        $kaprogJurusan = $this->kaprogJurusanId();
+        if ($kaprogJurusan) {
             $q->where('jurusan_id', $kaprogJurusan);
         } elseif ($request->filled('jurusan_id')) {
             $q->where('jurusan_id', $request->jurusan_id);
@@ -88,10 +95,12 @@ class AdminController extends Controller
             $q->whereHas('user', fn ($u) => $u->whereIn(DB::raw('LOWER(name)'), $duplicateNames ?: ['__none__']));
         }
         $alumnis = $q->paginate(20)->withQueryString();
+        $unverifiedOnPage = $alumnis->getCollection()->where('perlu_verifikasi_bkk', true)->values();
+        $verificationSuggestions = $matcher->findVerificationSuggestions($unverifiedOnPage, $kaprogJurusan);
         $jurusans = Jurusan::orderBy('nama')->get();
         $kelas12Count = Alumni::where('is_siswa_kelas_12', true)->count();
         $unverifiedCount = Alumni::where('perlu_verifikasi_bkk', true)->count();
-        return view('admin.alumni.index', compact('alumnis','jurusans','kelas12Count','unverifiedCount'));
+        return view('admin.alumni.index', compact('alumnis','jurusans','kelas12Count','unverifiedCount','verificationSuggestions'));
     }
 
     public function alumniVerify(Request $request, Alumni $alumni)
@@ -128,6 +137,103 @@ class AdminController extends Controller
         ActivityLog::record('verifikasi_alumni', "Staf BKK memverifikasi akun alumni: ".($alumni->user?->name ?? $alumni->id), $alumni);
 
         return back()->with('success', 'Data alumni berhasil diverifikasi oleh BKK.');
+    }
+
+    /**
+     * Gabungkan akun pendaftar tanpa NIS/NISN ke data induk alumni yang cocok tanpa menghilangkan riwayat.
+     */
+    public function alumniMerge(Request $request, Alumni $alumni)
+    {
+        $this->authorizeManage();
+        $data = $request->validate([
+            'target_id' => ['required', 'integer', 'exists:alumnis,id', 'different:'.$alumni->id],
+        ]);
+
+        $target = Alumni::with('user')->findOrFail($data['target_id']);
+        abort_if($target->id === $alumni->id, 422, 'Data asal dan tujuan tidak boleh sama.');
+        $alumni->loadMissing('user');
+
+        DB::transaction(function () use ($alumni, $target) {
+            Sertifikat::where('alumni_id', $alumni->id)->update(['alumni_id' => $target->id]);
+
+            foreach (Lamaran::where('alumni_id', $alumni->id)->get() as $lam) {
+                if (! Lamaran::where('lowongan_id', $lam->lowongan_id)->where('alumni_id', $target->id)->exists()) {
+                    $lam->update(['alumni_id' => $target->id]);
+                }
+            }
+            foreach (JobFairParticipant::where('alumni_id', $alumni->id)->get() as $jfp) {
+                if (! JobFairParticipant::where('job_fair_id', $jfp->job_fair_id)->where('alumni_id', $target->id)->exists()) {
+                    $jfp->update(['alumni_id' => $target->id]);
+                }
+            }
+            foreach (JobFairApplication::where('alumni_id', $alumni->id)->get() as $jfa) {
+                if (! JobFairApplication::where('job_fair_company_id', $jfa->job_fair_company_id)->where('alumni_id', $target->id)->exists()) {
+                    $jfa->update(['alumni_id' => $target->id]);
+                }
+            }
+            foreach (LowonganRecommendation::where('alumni_id', $alumni->id)->get() as $rec) {
+                if (! LowonganRecommendation::where('lowongan_id', $rec->lowongan_id)->where('alumni_id', $target->id)->exists()) {
+                    $rec->update(['alumni_id' => $target->id]);
+                }
+            }
+            foreach (TracerInvitation::where('alumni_id', $alumni->id)->get() as $ti) {
+                if (! TracerInvitation::where('tracer_period_id', $ti->tracer_period_id)->where('alumni_id', $target->id)->exists()) {
+                    $ti->update(['alumni_id' => $target->id]);
+                }
+            }
+
+            $targetUpdates = [
+                'perlu_verifikasi_bkk' => false,
+                'verified_at' => $target->verified_at ?? now(),
+            ];
+            foreach (['kabupaten_kota', 'alamat', 'provinsi', 'keahlian', 'pengalaman'] as $field) {
+                if (empty($target->{$field}) && ! empty($alumni->{$field})) {
+                    $targetUpdates[$field] = $alumni->{$field};
+                }
+            }
+            $target->update($targetUpdates);
+
+            $srcUser = $alumni->user;
+            $tgtUser = $target->user;
+            if ($srcUser && $tgtUser) {
+                $userUpdates = [];
+                if (empty($tgtUser->phone) && ! empty($srcUser->phone)) {
+                    $userUpdates['phone'] = $srcUser->phone;
+                }
+                $tgtEmail = (string) ($tgtUser->email ?? '');
+                $srcEmail = (string) ($srcUser->email ?? '');
+                if (($tgtEmail === '' || str_ends_with($tgtEmail, '@import.local')) && $srcEmail !== '' && ! str_ends_with($srcEmail, '@import.local')) {
+                    $srcEmailClean = $srcEmail;
+                    $this->archiveUserForDeletion($srcUser);
+                    $userUpdates['email'] = $srcEmailClean;
+                    $userUpdates['password'] = $srcUser->password;
+                } else {
+                    $this->archiveUserForDeletion($srcUser);
+                }
+                if (! empty($userUpdates)) {
+                    $tgtUser->update($userUpdates);
+                }
+            } elseif ($srcUser) {
+                $this->archiveUserForDeletion($srcUser);
+            }
+
+            $alumni->update(['nis' => null, 'nisn' => null]);
+            $alumni->delete();
+        });
+
+        $target->loadMissing('user');
+        if ($target->user) {
+            $target->user->notify(new BkkNotification(
+                'Akun Alumni Digabungkan & Terverifikasi',
+                'Staf BKK telah menyinkronkan akun Anda dengan data induk alumni sekolah.',
+                route('alumni.dashboard'),
+                'success'
+            ));
+        }
+
+        ActivityLog::record('gabung_alumni', "Menggabungkan data alumni #{$alumni->id} ke data induk #{$target->id} ({$target->user?->name}).", $target);
+
+        return back()->with('success', "Data berhasil digabungkan ke akun induk {$target->user?->name} (NIS: ".($target->nis ?: '-').') dan diverifikasi.');
     }
 
     public function alumniCreate()

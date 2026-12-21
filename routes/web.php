@@ -108,6 +108,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/admin/alumni/{alumni}', [AdminController::class, 'alumniUpdate'])->name('admin.alumni.update');
     Route::delete('/admin/alumni/{alumni}', [AdminController::class, 'alumniDestroy'])->name('admin.alumni.destroy');
     Route::post('/admin/alumni/{alumni}/verify', [AdminController::class, 'alumniVerify'])->name('admin.alumni.verify');
+    Route::post('/admin/alumni/{alumni}/merge', [AdminController::class, 'alumniMerge'])->name('admin.alumni.merge');
     Route::post('/admin/alumni/{alumni}/contact-log', [AdminController::class, 'alumniAddContactLog'])->name('admin.alumni.contact-log');
     Route::post('/admin/alumni/{alumni}/contact-token', [AdminController::class, 'alumniGenerateContactToken'])->name('admin.alumni.contact-token');
     Route::post('/admin/alumni/{alumni}/clear-deletion', [AdminController::class, 'alumniClearDeletionRequest'])->name('admin.alumni.clear-deletion');

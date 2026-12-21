@@ -101,6 +101,7 @@
         </select>
         <select name="sort" class="input py-1.5 text-xs">
             <option value="">Urut: No. Antrean</option>
+            <option value="cocok" @selected(request('sort') === 'cocok')>Urut: Kecocokan CV (% Tertinggi)</option>
             <option value="skor" @selected(request('sort') === 'skor')>Urut: Nilai Wawancara Tertinggi</option>
         </select>
         <div class="flex gap-2">
@@ -142,6 +143,16 @@
                                 <span class="badge {{ $app->is_umum ? 'badge-amber' : 'badge-blue' }} text-[10px]">{{ $app->kategori_label }}</span>
                             </div>
                             <div class="text-xs text-slate-500">{{ $app->sub_judul_pelamar }}</div>
+                            @if(isset($app->match_score))
+                                <div class="mt-1 flex flex-wrap items-center gap-1">
+                                    <span class="badge {{ $app->match_score >= 70 ? 'badge-green' : ($app->match_score >= 45 ? 'badge-blue' : 'badge-slate') }} text-[10px]">
+                                        <i class="fas fa-bolt mr-0.5 text-[9px]"></i>{{ $app->match_score }}% Cocok
+                                    </span>
+                                    @foreach(array_slice($app->match_reasons ?? [], 0, 2) as $mr)
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-700">{{ $mr }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
                             @if($app->scanned_at)
                                 <div class="text-[11px] text-emerald-700 mt-0.5">Scan stan: {{ $app->scanned_at->format('H:i') }}</div>
                             @endif

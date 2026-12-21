@@ -330,6 +330,7 @@ class HomeController extends Controller
         $allActiveJobs = $candidateJobs->take(8);
 
         $activeLowonganCount = Lowongan::aktif()->count();
+        $cvAdvisor = $alumni ? $matcher->adviseCv($alumni) : null;
 
         return view('alumni.dashboard', compact(
             'alumni',
@@ -341,7 +342,8 @@ class HomeController extends Controller
             'allActiveJobs',
             'activeLowonganCount',
             'pendingOnboardingCount',
-            'hasEmptyCvProfile'
+            'hasEmptyCvProfile',
+            'cvAdvisor'
         ));
     }
 

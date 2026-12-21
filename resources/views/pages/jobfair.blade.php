@@ -62,6 +62,11 @@
                                     <span class="font-semibold text-slate-900">{{ $comp->perusahaan->nama_perusahaan ?? 'Mitra' }}</span>
                                     @if($comp->booth_kode)<span class="badge badge-blue ml-1">{{ $comp->booth_kode }}</span>@endif
                                     @if($comp->butuh_ruang_interview)<span class="badge badge-green ml-1">Walk-In Interview</span>@endif
+                                    @if(isset($comp->match_score))
+                                        <span class="badge {{ $comp->match_score >= 70 ? 'badge-green' : ($comp->match_score >= 45 ? 'badge-blue' : 'badge-slate') }} ml-1">
+                                            <i class="fas fa-bolt mr-0.5 text-[9px]"></i>{{ $comp->match_score }}% Cocok
+                                        </span>
+                                    @endif
                                     <div class="text-[11px] text-slate-500 mt-0.5">
                                         Posisi: {{ $comp->posisi_dibuka ?? '-' }}
                                         @php

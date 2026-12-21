@@ -678,7 +678,7 @@ class LowonganController extends Controller
         return back()->with('success', $newStatus === 'aktif' ? 'Lowongan berhasil ditayangkan ke publik.' : 'Lowongan ditutup.');
     }
 
-    public function adminPelamar(Lowongan $lowongan, TalentMatcherService $matcher)
+    public function adminPelamar(Request $request, Lowongan $lowongan, TalentMatcherService $matcher)
     {
         $this->authorizeAdmin();
         $lowongan->load(['lamarans.alumni.user', 'lamarans.alumni.jurusan', 'perusahaan', 'recommendations.alumni.user', 'recommendations.alumni.jurusan']);
@@ -687,13 +687,15 @@ class LowonganController extends Controller
         $kaprogJurusanId = ($user && $user->hasRole('guru_kaprog') && ! $user->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah']))
             ? $user->jurusan_id
             : null;
+        $prioritizeUnplaced = $request->boolean('prioritas_belum_tersalurkan');
 
         $kandidats = $matcher->match([
             'lowongan' => $lowongan,
             'jurusan_id' => $kaprogJurusanId,
+            'prioritize_unplaced' => $prioritizeUnplaced,
         ])->take(200);
 
-        return view('admin.lowongan.pelamar', compact('lowongan', 'kandidats'));
+        return view('admin.lowongan.pelamar', compact('lowongan', 'kandidats', 'prioritizeUnplaced'));
     }
 
     public function adminRecommendCandidate(Request $request, Lowongan $lowongan)

@@ -197,9 +197,14 @@
                         @foreach($openWalkInCompanies as $oc)
                             <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
                                 <span class="font-medium text-slate-800 truncate">{{ $oc->perusahaan?->nama_perusahaan ?? '-' }} {{ $oc->booth_kode ? '('.$oc->booth_kode.')' : '' }}</span>
-                                <span class="badge {{ $oc->butuh_ruang_interview ? 'badge-green' : 'badge-blue' }} text-[10px] shrink-0">
-                                    {{ $oc->butuh_ruang_interview ? 'Walk-In' : 'Lamar Stan' }}
-                                </span>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    @if(isset($oc->match_score))
+                                        <span class="badge {{ $oc->match_score >= 70 ? 'badge-green' : ($oc->match_score >= 45 ? 'badge-blue' : 'badge-slate') }} text-[10px]">{{ $oc->match_score }}% Cocok</span>
+                                    @endif
+                                    <span class="badge {{ $oc->butuh_ruang_interview ? 'badge-green' : 'badge-blue' }} text-[10px]">
+                                        {{ $oc->butuh_ruang_interview ? 'Walk-In' : 'Lamar Stan' }}
+                                    </span>
+                                </div>
                             </div>
                         @endforeach
                     </div>
