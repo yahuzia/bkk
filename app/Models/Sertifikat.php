@@ -72,29 +72,7 @@ class Sertifikat extends Model
         $ext = strtolower(pathinfo($this->file_path, PATHINFO_EXTENSION));
         $raw = Storage::disk('local')->get($this->file_path);
 
-        // Konversi WebP ke PNG in-memory agar DomPDF & seluruh browser bisa merender gambar sertifikat
-        if ($ext === 'webp' && function_exists('imagecreatefromstring') && function_exists('imagepng')) {
-            $img = @imagecreatefromstring($raw);
-            if ($img) {
-                ob_start();
-                imagepng($img);
-                $pngBytes = ob_get_clean();
-                imagedestroy($img);
-                if ($pngBytes) {
-                    $this->resolvedPreviewDataUri = 'data:image/png;base64,'.base64_encode($pngBytes);
-
-                    return $this->resolvedPreviewDataUri;
-                }
-            }
-        }
-
-        $mime = match ($ext) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'gif' => 'image/gif',
-            default => 'image/webp',
-        };
-        $this->resolvedPreviewDataUri = 'data:'.$mime.';base64,'.base64_encode($raw);
+        $this->resolvedPreviewDataUri = \App\Services\ImageService::toPdfSafeDataUri($raw, $ext);
 
         return $this->resolvedPreviewDataUri;
     }

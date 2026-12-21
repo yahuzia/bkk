@@ -248,6 +248,43 @@ class ImageService
         ];
     }
 
+    /**
+     * Ubah biner gambar menjadi Data URI aman untuk DomPDF & browser.
+     * Gambar WebP dikonversi ke PNG in-memory; bila GD host tidak mendukung WebP, kembalikan null agar PDF tidak error 500.
+     */
+    public static function toPdfSafeDataUri(string $raw, string $ext): ?string
+    {
+        $ext = strtolower(trim($ext));
+        if ($ext === 'webp') {
+            if (function_exists('imagecreatefromstring') && function_exists('imagepng')) {
+                $img = @imagecreatefromstring($raw);
+                if ($img) {
+                    ob_start();
+                    imagepng($img);
+                    $pngBytes = ob_get_clean();
+                    imagedestroy($img);
+                    if (is_string($pngBytes) && $pngBytes !== '') {
+                        return 'data:image/png;base64,'.base64_encode($pngBytes);
+                    }
+                }
+            }
+
+            // DomPDF membutuhkan imagecreatefromwebp() jika menerima data:image/webp
+            if (! function_exists('imagecreatefromwebp')) {
+                return null;
+            }
+        }
+
+        $mime = match ($ext) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            default => 'image/webp',
+        };
+
+        return 'data:'.$mime.';base64,'.base64_encode($raw);
+    }
+
     private function findGhostscriptBinary(): ?string
     {
         foreach (['gswin64c', 'gswin32c', 'gs'] as $bin) {

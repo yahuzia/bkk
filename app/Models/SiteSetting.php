@@ -31,26 +31,6 @@ class SiteSetting extends Model
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         $raw = Storage::disk('public')->get($path);
 
-        if ($ext === 'webp' && function_exists('imagecreatefromstring') && function_exists('imagepng')) {
-            $img = @imagecreatefromstring($raw);
-            if ($img) {
-                ob_start();
-                imagepng($img);
-                $pngBytes = ob_get_clean();
-                imagedestroy($img);
-                if ($pngBytes) {
-                    return 'data:image/png;base64,'.base64_encode($pngBytes);
-                }
-            }
-        }
-
-        $mime = match ($ext) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'gif' => 'image/gif',
-            default => 'image/webp',
-        };
-
-        return 'data:'.$mime.';base64,'.base64_encode($raw);
+        return \App\Services\ImageService::toPdfSafeDataUri($raw, $ext);
     }
 }
