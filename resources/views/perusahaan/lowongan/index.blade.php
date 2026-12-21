@@ -1,17 +1,25 @@
+@php
+    $isLpk = (bool) ($perusahaan?->is_lpk ?? false);
+@endphp
 @extends('layouts.app')
 
-@section('title', 'Lowongan Perusahaan')
+@section('title', $isLpk ? 'Program & Lowongan LPK' : 'Lowongan Perusahaan')
 
 @section('content')
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900">Lowongan Perusahaan</h1>
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-bold text-slate-900">{{ $isLpk ? 'Program & Lowongan LPK' : 'Lowongan Perusahaan' }}</h1>
+            @if($isLpk)
+                <span class="badge badge-blue"><i class="fas fa-globe-asia mr-1"></i>LPK Luar Negeri</span>
+            @endif
+        </div>
         <p class="text-sm text-slate-600">
-            {{ auth()->user()->isPerusahaanAdmin() ? 'Kelola lowongan dari '.$perusahaan->nama_perusahaan.'.' : 'Tinjau pelamar, seleksi CV, & undang kandidat cocok untuk '.$perusahaan->nama_perusahaan.'.' }}
+            {{ auth()->user()->isPerusahaanAdmin() ? 'Kelola program & lowongan dari '.$perusahaan->nama_perusahaan.'.' : 'Tinjau pelamar, seleksi CV, & undang kandidat cocok untuk '.$perusahaan->nama_perusahaan.'.' }}
         </p>
     </div>
     @if(auth()->user()->isPerusahaanAdmin())
-        <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Buat Lowongan</span></a>
+        <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>{{ $isLpk ? 'Buat Program LPK' : 'Buat Lowongan' }}</span></a>
     @else
         <span class="badge badge-amber self-start sm:self-center">Peran Perekrut: Seleksi Pelamar</span>
     @endif

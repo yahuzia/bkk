@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', 'Profil Perusahaan')
+@section('title', $perusahaan->is_lpk ? 'Profil LPK' : 'Profil Perusahaan')
 @section('content')
 <div class="max-w-3xl mx-auto">
     <div class="card">
-        <h2 class="text-2xl font-bold text-gray-900 mb-1">Profil Perusahaan</h2>
-        <p class="text-gray-600 mb-6">Lengkapi profil agar staf BKK dapat memverifikasi perusahaan Anda.</p>
+        <h2 class="text-2xl font-bold text-gray-900 mb-1">{{ $perusahaan->is_lpk ? 'Profil & Izin LPK / SO Luar Negeri' : 'Profil Perusahaan' }}</h2>
+        <p class="text-gray-600 mb-6">Lengkapi profil agar staf BKK dapat memverifikasi {{ $perusahaan->is_lpk ? 'LPK' : 'perusahaan' }} Anda.</p>
         <form method="POST" action="{{ route('perusahaan.profil.update') }}" enctype="multipart/form-data">
             @csrf @method('PUT')
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

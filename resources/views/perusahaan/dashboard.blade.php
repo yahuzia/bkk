@@ -1,18 +1,26 @@
+@php
+    $isLpk = (bool) ($perusahaan?->is_lpk ?? false);
+@endphp
 @extends('layouts.app')
 
-@section('title', 'Dashboard Perusahaan')
+@section('title', $isLpk ? 'Dashboard LPK' : 'Dashboard Perusahaan')
 
 @section('content')
 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900">Dashboard Perusahaan</h1>
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-bold text-slate-900">{{ $isLpk ? 'Dashboard LPK' : 'Dashboard Perusahaan' }}</h1>
+            @if($isLpk)
+                <span class="badge badge-blue"><i class="fas fa-globe-asia mr-1"></i>Penyaluran Luar Negeri</span>
+            @endif
+        </div>
         <p class="text-sm text-slate-600">{{ $perusahaan?->nama_perusahaan ?? auth()->user()->name }}</p>
     </div>
     <div class="flex flex-wrap gap-2">
         <a href="{{ route('perusahaan.jobfair.index') }}" class="btn-secondary"><i class="fas fa-calendar-check"></i><span>{{ auth()->user()->isPerusahaanAdmin() ? 'Job Fair' : 'Stan Job Fair' }}</span></a>
         @if(auth()->user()->isPerusahaanAdmin())
-            <a href="{{ route('perusahaan.profil.edit') }}" class="btn-secondary">Profil &amp; PIC</a>
-            <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>Pasang Lowongan</span></a>
+            <a href="{{ route('perusahaan.profil.edit') }}" class="btn-secondary">{{ $isLpk ? 'Profil & Izin LPK' : 'Profil & PIC' }}</a>
+            <a href="{{ route('perusahaan.lowongan.create') }}" class="btn-primary"><i class="fas fa-plus"></i><span>{{ $isLpk ? 'Pasang Program LPK' : 'Pasang Lowongan' }}</span></a>
         @else
             <a href="{{ route('perusahaan.akun.edit') }}" class="btn-secondary">Akun &amp; Password</a>
         @endif
@@ -34,8 +42,8 @@
         <div class="flex items-start gap-3">
             <i class="fas fa-image text-sky-600 mt-0.5"></i>
             <div>
-                <div class="font-bold">Logo Perusahaan Belum Diunggah</div>
-                <p class="text-xs text-sky-800 mt-0.5">Unggah logo perusahaan Anda agar tampil menarik di kartu lowongan. Logo wajib dilengkapi sebelum lowongan dapat ditayangkan.</p>
+                <div class="font-bold">{{ $isLpk ? 'Logo LPK Belum Diunggah' : 'Logo Perusahaan Belum Diunggah' }}</div>
+                <p class="text-xs text-sky-800 mt-0.5">Unggah logo agar tampil menarik di kartu {{ $isLpk ? 'program' : 'lowongan' }}. Logo wajib dilengkapi sebelum {{ $isLpk ? 'program' : 'lowongan' }} dapat ditayangkan.</p>
             </div>
         </div>
         <a href="{{ route('perusahaan.profil.edit') }}" class="btn-primary py-1.5 px-3 text-xs">Upload Logo Sekarang</a>
@@ -113,7 +121,7 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="card h-full">
         <div class="flex items-center justify-between mb-4">
-            <h2 class="text-base font-bold text-slate-900">Profil Perusahaan</h2>
+            <h2 class="text-base font-bold text-slate-900">{{ $isLpk ? 'Profil LPK' : 'Profil Perusahaan' }}</h2>
             @if(auth()->user()->isPerusahaanAdmin())
                 <a href="{{ route('perusahaan.profil.edit') }}" class="text-xs font-semibold text-brand-600 hover:underline">Ubah &rarr;</a>
             @endif
@@ -148,6 +156,21 @@
             @endphp
             <div class="mt-4 pt-4 border-t border-slate-100 space-y-2.5 text-xs">
                 <div class="font-bold uppercase tracking-wider text-slate-500 text-[11px]">Kemitraan &amp; MoU</div>
+                @if($isLpk || $lpkMou['nomor'] || $lpkMou['file_path'])
+                    <div class="p-2.5 rounded-lg bg-sky-50/70 border border-sky-200 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-slate-800">MoU LPK (Luar Negeri)</span>
+                            <span class="badge {{ $lpkMou['badge'] }}">{{ $lpkMou['label'] }}</span>
+                        </div>
+                        <div class="text-slate-600">{{ $lpkMou['nomor'] ?: 'Nomor belum dicatat' }}@if($lpkMou['berakhir']) &bull; s.d. {{ $lpkMou['berakhir']->format('d/m/Y') }}@endif</div>
+                        <div class="flex flex-wrap gap-3 pt-1">
+                            @if($lpkMou['file_path'])
+                                <a href="{{ route('perusahaan.mou.file', 'lpk') }}" target="_blank" class="font-semibold text-brand-600 hover:underline"><i class="fas fa-file-pdf mr-1"></i>Berkas Resmi</a>
+                            @endif
+                            <a href="{{ route('perusahaan.mou.template', 'lpk') }}" class="font-semibold text-slate-700 hover:underline"><i class="fas fa-download mr-1"></i>Draft Template MoU LPK</a>
+                        </div>
+                    </div>
+                @endif
                 <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-semibold text-slate-800">MoU BKK (Rekrutmen)</span>
@@ -161,31 +184,18 @@
                         <a href="{{ route('perusahaan.mou.template', 'bkk') }}" class="font-semibold text-slate-700 hover:underline"><i class="fas fa-download mr-1"></i>Draft Template MoU BKK</a>
                     </div>
                 </div>
-                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-semibold text-slate-800">MoU PKL (Praktik Industri)</span>
-                        <span class="badge {{ $pklMou['badge'] }}">{{ $pklMou['label'] }}</span>
-                    </div>
-                    <div class="text-slate-600">{{ $pklMou['nomor'] ?: 'Nomor belum dicatat' }}@if($pklMou['berakhir']) &bull; s.d. {{ $pklMou['berakhir']->format('d/m/Y') }}@endif</div>
-                    <div class="flex flex-wrap gap-3 pt-1">
-                        @if($pklMou['file_path'])
-                            <a href="{{ route('perusahaan.mou.file', 'pkl') }}" target="_blank" class="font-semibold text-brand-600 hover:underline"><i class="fas fa-file-pdf mr-1"></i>Berkas Resmi</a>
-                        @endif
-                        <a href="{{ route('perusahaan.mou.template', 'pkl') }}" class="font-semibold text-slate-700 hover:underline"><i class="fas fa-download mr-1"></i>Draft Template MoU PKL</a>
-                    </div>
-                </div>
-                @if($perusahaan->is_lpk || $lpkMou['nomor'] || $lpkMou['file_path'])
-                    <div class="p-2.5 rounded-lg bg-sky-50/70 border border-sky-200 space-y-1">
+                @if(!$isLpk || $pklMou['nomor'] || $pklMou['file_path'])
+                    <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="font-semibold text-slate-800">MoU LPK (Luar Negeri)</span>
-                            <span class="badge {{ $lpkMou['badge'] }}">{{ $lpkMou['label'] }}</span>
+                            <span class="font-semibold text-slate-800">MoU PKL (Praktik Industri)</span>
+                            <span class="badge {{ $pklMou['badge'] }}">{{ $pklMou['label'] }}</span>
                         </div>
-                        <div class="text-slate-600">{{ $lpkMou['nomor'] ?: 'Nomor belum dicatat' }}@if($lpkMou['berakhir']) &bull; s.d. {{ $lpkMou['berakhir']->format('d/m/Y') }}@endif</div>
+                        <div class="text-slate-600">{{ $pklMou['nomor'] ?: 'Nomor belum dicatat' }}@if($pklMou['berakhir']) &bull; s.d. {{ $pklMou['berakhir']->format('d/m/Y') }}@endif</div>
                         <div class="flex flex-wrap gap-3 pt-1">
-                            @if($lpkMou['file_path'])
-                                <a href="{{ route('perusahaan.mou.file', 'lpk') }}" target="_blank" class="font-semibold text-brand-600 hover:underline"><i class="fas fa-file-pdf mr-1"></i>Berkas Resmi</a>
+                            @if($pklMou['file_path'])
+                                <a href="{{ route('perusahaan.mou.file', 'pkl') }}" target="_blank" class="font-semibold text-brand-600 hover:underline"><i class="fas fa-file-pdf mr-1"></i>Berkas Resmi</a>
                             @endif
-                            <a href="{{ route('perusahaan.mou.template', 'lpk') }}" class="font-semibold text-slate-700 hover:underline"><i class="fas fa-download mr-1"></i>Draft Template MoU LPK</a>
+                            <a href="{{ route('perusahaan.mou.template', 'pkl') }}" class="font-semibold text-slate-700 hover:underline"><i class="fas fa-download mr-1"></i>Draft Template MoU PKL</a>
                         </div>
                     </div>
                 @endif

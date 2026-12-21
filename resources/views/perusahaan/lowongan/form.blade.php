@@ -1,13 +1,16 @@
+@php
+    $isLpk = (bool) ($perusahaan->is_lpk ?? false);
+@endphp
 @extends('layouts.app')
 
-@section('title', ($lowongan->exists ? 'Edit' : 'Buat').' Lowongan')
+@section('title', ($lowongan->exists ? 'Edit' : 'Buat').($isLpk ? ' Program LPK' : ' Lowongan'))
 
 @section('content')
 <div class="max-w-4xl mx-auto space-y-5">
     <div class="card">
         <div class="mb-5 pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-                <h1 class="text-2xl font-bold text-slate-900">{{ $lowongan->exists ? 'Edit' : 'Buat' }} Lowongan</h1>
+                <h1 class="text-2xl font-bold text-slate-900">{{ $lowongan->exists ? 'Edit' : 'Buat' }}{{ $isLpk ? ' Program / Lowongan LPK' : ' Lowongan' }}</h1>
                 <p class="text-sm text-slate-500 mt-1">Gunakan templat cepat atau isi bertahap, lalu pratinjau sebelum menyimpan.</p>
             </div>
             @if(!$lowongan->exists)

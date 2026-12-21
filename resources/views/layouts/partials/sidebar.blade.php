@@ -184,6 +184,7 @@
     @if($isPerusahaan)
         @php
             $companyObj = $user->resolvePerusahaan();
+            $isLpk = (bool) ($companyObj?->is_lpk ?? false);
             $teamRole = $user->perusahaanTeamRole();
             $isPerusahaanAdmin = $user->isPerusahaanAdmin();
             $companyActionCount = $companyObj
@@ -197,7 +198,7 @@
         @endphp
         <div class="space-y-1">
             <div class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Portal Perusahaan
+                {{ $isLpk ? 'Portal LPK' : 'Portal Perusahaan' }}
                 @if(!$isPerusahaanAdmin)
                     <span class="block text-[10px] font-medium text-amber-600 normal-case mt-0.5">Peran: Perekrut (Terbatas)</span>
                 @endif
@@ -207,11 +208,11 @@
             </a>
             @if($isPerusahaanAdmin)
                 <a href="{{ route('perusahaan.profil.edit') }}" class="{{ $linkClass(request()->routeIs('perusahaan.profil.*')) }}">
-                    <i class="fas fa-building w-4 text-center"></i><span>Profil &amp; PIC</span>
+                    <i class="fas {{ $isLpk ? 'fa-globe-asia' : 'fa-building' }} w-4 text-center"></i><span>{{ $isLpk ? 'Profil & Izin LPK' : 'Profil & PIC' }}</span>
                 </a>
             @endif
             <a href="{{ route('perusahaan.lowongan.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.lowongan.*') || request()->routeIs('perusahaan.lamaran.*')) }} justify-between">
-                <span class="flex items-center gap-2.5"><i class="fas fa-briefcase w-4 text-center"></i><span>Lowongan &amp; Pelamar</span></span>
+                <span class="flex items-center gap-2.5"><i class="fas fa-briefcase w-4 text-center"></i><span>{{ $isLpk ? 'Program LPK & Pelamar' : 'Lowongan & Pelamar' }}</span></span>
                 @if($companyActionCount > 0)
                     <span class="badge badge-amber text-[10px] py-0 px-1.5">{{ $companyActionCount }}</span>
                 @endif
