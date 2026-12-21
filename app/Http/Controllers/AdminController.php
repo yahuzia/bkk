@@ -1177,17 +1177,20 @@ class AdminController extends Controller
         $this->authorizeRootAdmin();
         $referencedLocal = array_merge(
             Sertifikat::pluck('file_path')->filter()->all(),
-            \App\Models\JobFairParticipant::whereNotNull('umum_cv_path')->pluck('umum_cv_path')->all()
+            \App\Models\JobFairParticipant::whereNotNull('umum_cv_path')->pluck('umum_cv_path')->all(),
+            Alumni::whereNotNull('portofolio_path')->pluck('portofolio_path')->all(),
+            \App\Models\LamaranDocument::whereNotNull('file_path')->pluck('file_path')->all()
         );
         $referencedPublic = array_merge(
             Lowongan::whereNotNull('brosur_path')->pluck('brosur_path')->all(),
+            Perusahaan::whereNotNull('logo_path')->pluck('logo_path')->all(),
             Post::whereNotNull('gambar_path')->pluck('gambar_path')->all(),
             Gallery::whereNotNull('gambar_path')->pluck('gambar_path')->all(),
             SiteSetting::whereIn('key', ['logo_path', 'bkk_logo_path'])->pluck('value')->filter()->all()
         );
 
         $deleted = 0;
-        foreach (['sertifikat', 'jobfair-umum-cv'] as $localDir) {
+        foreach (['sertifikat', 'jobfair-umum-cv', 'portofolio', 'onboarding'] as $localDir) {
             foreach (Storage::disk('local')->allFiles($localDir) as $file) {
                 if (! in_array($file, $referencedLocal, true)) {
                     Storage::disk('local')->delete($file);

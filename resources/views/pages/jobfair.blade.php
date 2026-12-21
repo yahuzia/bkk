@@ -227,6 +227,7 @@
                                     <div class="sm:col-span-2">
                                         <label class="label text-xs">Unggah CV PDF / Foto CV (Opsional, maks 5MB &mdash; otomatis dikompres)</label>
                                         <input class="input text-xs" type="file" name="umum_cv" accept="application/pdf,image/jpeg,image/png,image/webp">
+                                        <p class="text-[11px] text-slate-500 mt-1">Jika ingin menyertakan sertifikat atau ijazah pendukung, gabungkan ke dalam 1 file PDF.</p>
                                     </div>
                                 </div>
                                 @if($errors->any() && old('_jobfair_id') == $e->id)

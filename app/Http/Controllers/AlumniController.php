@@ -4,15 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Alumni;
+use App\Models\JobFairApplication;
 use App\Models\Jurusan;
+use App\Models\Lamaran;
 use App\Models\TracerInvitation;
 use App\Models\User;
 use App\Notifications\BkkNotification;
+use App\Services\ImageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class AlumniController extends Controller
 {
+    public function __construct(private ImageService $images) {}
     public function tracerIndex()
     {
         $alumni = Auth::user()->alumni;
@@ -81,6 +86,7 @@ class AlumniController extends Controller
             'kontak_darurat_hubungan' => ['nullable', 'string', 'max:50'],
             'kontak_darurat_telepon' => ['nullable', 'string', 'max:20'],
             'izin_penghasilan' => ['nullable', 'boolean'],
+            'portofolio' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
         ]);
 
         $user->update(['name' => $validated['name'], 'phone' => $validated['phone'] ?? null]);
@@ -91,7 +97,20 @@ class AlumniController extends Controller
         $pengalaman = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['pengalaman'] ?? '')))
             ->map(fn ($s) => trim($s))->filter()->values()->all();
 
-        $alumni->update([
+        $portofolioData = [];
+        if ($request->hasFile('portofolio')) {
+            if ($alumni->portofolio_path && Storage::disk('local')->exists($alumni->portofolio_path)) {
+                Storage::disk('local')->delete($alumni->portofolio_path);
+            }
+            $file = $request->file('portofolio');
+            $stored = $this->images->storePdfCompressed($file, 'portofolio/'.$alumni->id, 'local');
+            $portofolioData = [
+                'portofolio_path' => $stored['path'],
+                'portofolio_asli' => $file->getClientOriginalName(),
+            ];
+        }
+
+        $alumni->update(array_merge([
             'jurusan_id' => $validated['jurusan_id'],
             'tahun_lulus' => $validated['tahun_lulus'],
             'is_siswa_kelas_12' => $request->boolean('is_siswa_kelas_12'),
@@ -118,9 +137,54 @@ class AlumniController extends Controller
             'kontak_darurat_hubungan' => $validated['kontak_darurat_hubungan'] ?? null,
             'kontak_darurat_telepon' => $validated['kontak_darurat_telepon'] ?? null,
             'izin_penghasilan' => $request->boolean('izin_penghasilan'),
-        ]);
+        ], $portofolioData));
 
         return redirect()->route('alumni.dashboard')->with('success', 'Profil alumni berhasil diperbarui.');
+    }
+
+    public function previewPortofolio(Alumni $alumni)
+    {
+        $user = Auth::user();
+        $isOwner = $user->alumni && (int) $alumni->id === (int) $user->alumni->id;
+        $isStaff = $user->hasAnyRole(['admin', 'staff_bkk', 'kepala_sekolah', 'guru_kaprog']);
+        $isCompanyAllowed = false;
+        if ($perusahaan = $user->resolvePerusahaan()) {
+            $isCompanyAllowed = $perusahaan->status_verifikasi === 'disetujui'
+                || Lamaran::where('alumni_id', $alumni->id)
+                    ->whereHas('lowongan', fn ($q) => $q->where('perusahaan_id', $perusahaan->id))
+                    ->exists()
+                || JobFairApplication::where('alumni_id', $alumni->id)
+                    ->whereHas('company', fn ($q) => $q->where('perusahaan_id', $perusahaan->id))
+                    ->exists();
+        }
+
+        abort_unless($isOwner || $isStaff || $isCompanyAllowed, 403);
+        abort_unless($alumni->portofolio_path && Storage::disk('local')->exists($alumni->portofolio_path), 404, 'Portofolio tidak ditemukan.');
+
+        $safeName = $alumni->portofolio_asli ?: 'Portofolio-'.($alumni->user?->name ?? 'Alumni').'.pdf';
+
+        return Storage::disk('local')->response($alumni->portofolio_path, $safeName, [
+            'Content-Disposition' => 'inline; filename="'.addslashes($safeName).'"',
+        ]);
+    }
+
+    public function destroyPortofolio()
+    {
+        $alumni = Auth::user()->alumni;
+        abort_unless($alumni, 404);
+
+        if ($alumni->portofolio_path && Storage::disk('local')->exists($alumni->portofolio_path)) {
+            Storage::disk('local')->delete($alumni->portofolio_path);
+        }
+
+        $alumni->update([
+            'portofolio_path' => null,
+            'portofolio_asli' => null,
+        ]);
+
+        ActivityLog::record('hapus_portofolio', 'Menghapus file portofolio PDF.', $alumni);
+
+        return back()->with('success', 'Portofolio berhasil dihapus.');
     }
 
     public function requestDeletion()

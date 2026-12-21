@@ -16,6 +16,7 @@ class Alumni extends Model
         'tahun_lulus', 'is_siswa_kelas_12', 'perlu_verifikasi_bkk', 'verified_at', 'wali_kelas', 'nis', 'nisn', 'status',
         'pekerjaan', 'nama_perusahaan', 'posisi', 'penghasilan', 'tanggal_mulai_kerja',
         'nama_pt', 'jurusan_pt', 'tahun_mulai_kuliah', 'keahlian', 'pengalaman',
+        'portofolio_path', 'portofolio_asli',
         'kontak_darurat_nama', 'kontak_darurat_hubungan', 'kontak_darurat_telepon',
         'izin_tampil_perusahaan', 'izin_penghasilan', 'contact_update_token', 'deletion_requested_at',
     ];

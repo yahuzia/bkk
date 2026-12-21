@@ -246,6 +246,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/alumni/tracer-study', [AlumniController::class, 'tracerIndex'])->name('alumni.tracer.index');
     Route::get('/alumni/profil', [AlumniController::class, 'editProfil'])->name('alumni.profil.edit');
     Route::put('/alumni/profil', [AlumniController::class, 'updateProfil'])->name('alumni.profil.update');
+    Route::delete('/alumni/profil/portofolio', [AlumniController::class, 'destroyPortofolio'])->name('alumni.portofolio.destroy');
+    Route::get('/alumni/{alumni}/portofolio', [AlumniController::class, 'previewPortofolio'])->name('alumni.portofolio.preview');
     Route::post('/alumni/profil/hapus-data', [AlumniController::class, 'requestDeletion'])->name('alumni.profil.request-deletion');
     Route::get('/alumni/sertifikat', [SertifikatController::class, 'index'])->name('alumni.sertifikat.index');
     Route::post('/alumni/sertifikat', [SertifikatController::class, 'store'])->name('alumni.sertifikat.store');

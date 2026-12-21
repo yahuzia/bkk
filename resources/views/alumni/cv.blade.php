@@ -11,6 +11,9 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('alumni.cv.download', array_merge(request()->only(['sertifikat_ids', 'urutan']), ['template' => $template ?? 'profesional'])) }}" class="btn-primary"><i class="fas fa-file-pdf"></i><span>Unduh PDF Resmi</span></a>
+            @if($alumni->portofolio_path)
+                <a href="{{ route('alumni.portofolio.preview', $alumni) }}" target="_blank" class="btn-secondary"><i class="fas fa-folder-open text-indigo-600"></i><span>Lihat Portofolio (PDF)</span></a>
+            @endif
             <button type="button" onclick="window.print()" class="btn-secondary"><i class="fas fa-print"></i><span>Cetak</span></button>
             <a href="{{ route('alumni.profil.edit') }}" class="btn-secondary">Edit Profil</a>
         </div>

@@ -10,7 +10,7 @@
             <p class="text-sm text-slate-500 mt-1">Lengkapi data pribadi, domisili, pengalaman, dan pengaturan privasi Anda.</p>
         </div>
 
-        <form method="POST" action="{{ route('alumni.profil.update') }}" class="space-y-6">
+        <form method="POST" action="{{ route('alumni.profil.update') }}" enctype="multipart/form-data" class="space-y-6">
             @csrf @method('PUT')
 
             <div>
@@ -154,6 +154,26 @@
                         <label class="label">Riwayat Pengalaman Kerja / Magang / Organisasi (satu per baris)</label>
                         <textarea class="input" name="pengalaman" rows="3" placeholder="Contoh:&#10;PKL Teknisi Jaringan - PT Telkom Akses (2025)&#10;Ketua OSIS SMK (2024)">{{ old('pengalaman', is_array($alumni->pengalaman) ? implode("\n", $alumni->pengalaman) : '') }}</textarea>
                     </div>
+                    <div class="md:col-span-2 pt-2 border-t border-slate-100">
+                        <label class="label">Portofolio Karya / Proyek (PDF, opsional, maks 5 MB)</label>
+                        <p class="text-xs text-slate-500 mb-2">
+                            CV Anda tetap dibuat otomatis oleh sistem agar seragam bagi perusahaan. Gunakan kolom ini hanya jika Anda memiliki lampiran portofolio karya/proyek tambahan (misalnya desain, hasil praktik, atau proyek).
+                        </p>
+                        @if($alumni->portofolio_path)
+                            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <i class="fas fa-file-pdf text-rose-600 text-sm shrink-0"></i>
+                                    <span class="font-semibold text-slate-800 truncate">{{ $alumni->portofolio_asli ?: 'Portofolio.pdf' }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <a href="{{ route('alumni.portofolio.preview', $alumni) }}" target="_blank" class="font-semibold text-brand-600 hover:underline">Lihat PDF</a>
+                                    <button type="submit" form="delete-portfolio-form" onclick="return confirm('Hapus file portofolio ini?')" class="font-semibold text-rose-600 hover:underline cursor-pointer">Hapus</button>
+                                </div>
+                            </div>
+                        @endif
+                        <input class="input text-xs" type="file" name="portofolio" accept="application/pdf">
+                        @error('portofolio')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
+                    </div>
                 </div>
             </div>
 
@@ -173,6 +193,11 @@
                 <a class="btn-secondary" href="{{ route('alumni.dashboard') }}">Batal</a>
             </div>
         </form>
+        @if($alumni->portofolio_path)
+            <form id="delete-portfolio-form" method="POST" action="{{ route('alumni.portofolio.destroy') }}" class="hidden">
+                @csrf @method('DELETE')
+            </form>
+        @endif
     </div>
 
     <div class="card border-rose-200 bg-rose-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

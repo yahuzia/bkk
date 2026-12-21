@@ -11,6 +11,9 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('perusahaan.lamaran.cv.download', [$lamaran, 'template' => $template ?? 'profesional']) }}" class="btn-primary"><i class="fas fa-file-pdf"></i><span>Unduh PDF CV</span></a>
+            @if($lamaran->alumni?->portofolio_path)
+                <a href="{{ route('alumni.portofolio.preview', $lamaran->alumni) }}" target="_blank" class="btn-secondary"><i class="fas fa-folder-open text-indigo-600"></i><span>Lihat Portofolio (PDF)</span></a>
+            @endif
             <button type="button" onclick="window.print()" class="btn-secondary"><i class="fas fa-print"></i><span>Cetak</span></button>
             <a href="{{ route('perusahaan.lowongan.pelamar', $lamaran->lowongan) }}" class="btn-secondary">Kembali</a>
         </div>
