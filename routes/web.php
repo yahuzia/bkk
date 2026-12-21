@@ -178,6 +178,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/jobfair/{jobfair}/daftar-umum', [JobFairController::class, 'adminRegisterPublic'])->name('admin.jobfair.public.store');
     Route::get('/admin/jobfair/peserta/{participant}/cv', [JobFairController::class, 'adminPublicCvDownload'])->name('admin.jobfair.participant.cv');
     Route::get('/admin/jobfair/{jobfair}/presensi/export', [JobFairController::class, 'exportAttendance'])->name('admin.jobfair.attendance.export');
+    Route::get('/admin/jobfair/{jobfair}/sarpras-pdf', [JobFairController::class, 'sarprasPdf'])->name('admin.jobfair.sarpras-pdf');
     Route::patch('/admin/jobfair/presensi/{participant}', [JobFairController::class, 'updateAttendance'])->name('admin.jobfair.attendance.update');
     Route::delete('/admin/jobfair/presensi/{participant}', [JobFairController::class, 'destroyAttendance'])->name('admin.jobfair.attendance.destroy');
     Route::get('/admin/jobfair/checkin/{token}', [JobFairController::class, 'checkinForm'])->name('admin.jobfair.checkin');

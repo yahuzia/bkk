@@ -461,6 +461,110 @@ class JobFairController extends Controller
         }, $base.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    public function sarprasPdf(Request $request, JobFair $jobfair)
+    {
+        $this->admin();
+        $jobfair->load(['companies.perusahaan', 'creator']);
+        $sarpras = $this->buildSarprasSummary($jobfair->companies);
+
+        $pdf = Pdf::loadView('admin.jobfair.sarpras-pdf', [
+            'event' => $jobfair,
+            'activeCompanies' => $sarpras['active_companies'],
+            'cancelledCompanies' => $sarpras['cancelled_companies'],
+            'summary' => $sarpras['summary'],
+            'specialItems' => $sarpras['special_items'],
+        ])->setPaper('a4', 'landscape');
+
+        $filename = 'laporan-sarpras-' . Str::slug($jobfair->nama) . '.pdf';
+        if ($request->boolean('preview')) {
+            return $pdf->stream($filename);
+        }
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Hitung estimasi kebutuhan meja, kursi, ruang wawancara, dan perlengkapan khusus untuk laporan Sarpras.
+     */
+    private function buildSarprasSummary(Collection $companies): array
+    {
+        $active = $companies
+            ->where('status', '!=', 'batal')
+            ->sortBy(fn (JobFairCompany $c) => ($c->booth_kode ?: 'ZZZ') . '-' . str_pad((string) $c->id, 6, '0', STR_PAD_LEFT))
+            ->values();
+
+        $cancelled = $companies->where('status', 'batal')->values();
+
+        $totalMeja = 0;
+        $totalKursi = 0;
+        $specialGroups = [
+            'Stop Kontak / Roll Kabel' => ['pattern' => '/stop\s*kontak|roll\s*kabel|kabel\s*listrik|colokan|listrik/i', 'companies' => []],
+            'Taplak Meja' => ['pattern' => '/taplak|kain\s*meja/i', 'companies' => []],
+            'Papan Nama / Banner Stan' => ['pattern' => '/papan\s*nama|spanduk|banner|signage/i', 'companies' => []],
+            'Sound System / Mic' => ['pattern' => '/sound|mic|speaker|pengeras/i', 'companies' => []],
+            'Wi-Fi / Kabel LAN' => ['pattern' => '/wifi|wi-fi|internet|\blan\b/i', 'companies' => []],
+        ];
+
+        foreach ($active as $comp) {
+            $text = trim((string) ($comp->kebutuhan_stan ?? ''));
+            $lower = Str::lower($text);
+            $name = $comp->perusahaan?->nama_perusahaan ?? ('Stan #' . $comp->id);
+
+            $mejaCount = 0;
+            if (preg_match_all('/(\d+)\s*(?:buah|unit)?\s*meja\b/i', $lower, $mMeja)) {
+                $mejaCount = array_sum(array_map('intval', $mMeja[1]));
+            } elseif ($text === '' || str_contains($lower, 'standar')) {
+                $mejaCount = 1;
+            } elseif (str_contains($lower, 'meja')) {
+                $mejaCount = 1;
+            }
+
+            $kursiCount = 0;
+            if (preg_match_all('/(\d+)\s*(?:buah|unit)?\s*kursi\b/i', $lower, $mKursi)) {
+                $kursiCount = array_sum(array_map('intval', $mKursi[1]));
+            } elseif ($text === '' || str_contains($lower, 'standar')) {
+                $kursiCount = 2;
+            } elseif (str_contains($lower, 'kursi')) {
+                $kursiCount = 2;
+            }
+
+            $totalMeja += $mejaCount;
+            $totalKursi += $kursiCount;
+
+            foreach ($specialGroups as $label => &$grp) {
+                if ($text !== '' && preg_match($grp['pattern'], $text)) {
+                    $grp['companies'][] = $name . ($comp->booth_kode ? " ({$comp->booth_kode})" : '');
+                }
+            }
+            unset($grp);
+        }
+
+        $specialItems = [];
+        foreach ($specialGroups as $label => $grp) {
+            if (! empty($grp['companies'])) {
+                $specialItems[] = [
+                    'label' => $label,
+                    'count' => count($grp['companies']),
+                    'companies' => $grp['companies'],
+                ];
+            }
+        }
+
+        return [
+            'active_companies' => $active,
+            'cancelled_companies' => $cancelled,
+            'summary' => [
+                'total_stan' => $active->count(),
+                'total_ruang_interview' => $active->where('butuh_ruang_interview', true)->count(),
+                'ruang_belum_diisi' => $active->where('butuh_ruang_interview', true)->filter(fn ($c) => empty($c->ruang_interview))->count(),
+                'estimasi_meja' => $totalMeja,
+                'estimasi_kursi' => $totalKursi,
+                'batal_count' => $cancelled->count(),
+            ],
+            'special_items' => $specialItems,
+        ];
+    }
+
     public function updateAttendance(Request $request, JobFairParticipant $participant)
     {
         $this->manage();

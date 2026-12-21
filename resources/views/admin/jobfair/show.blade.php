@@ -37,6 +37,12 @@
                 </button>
             </form>
         @endif
+        <a href="{{ route('admin.jobfair.sarpras-pdf', [$event, 'preview' => 1]) }}" target="_blank" class="btn-secondary border-brand-300 text-brand-700 hover:bg-brand-50">
+            <i class="fas fa-print text-brand-600"></i><span>Cetak / PDF Sarpras</span>
+        </a>
+        <a href="{{ route('admin.jobfair.sarpras-pdf', $event) }}" class="btn-secondary">
+            <i class="fas fa-file-pdf text-rose-600"></i><span>Unduh PDF Sarpras</span>
+        </a>
         <a href="{{ route('admin.jobfair.index') }}" class="btn-secondary">Kembali</a>
     </div>
 </div>
@@ -64,8 +70,15 @@
 @endif
 
 <div class="card mb-6">
-    <h2 class="text-base font-bold text-slate-900 mb-1">Perusahaan Peserta, Penempatan Tenant/Ruangan &amp; Cetak A4 ({{ $event->companies->count() }})</h2>
-    <p class="text-xs text-slate-500 mb-4">Tentukan nomor tenant atau ruangan untuk setiap perusahaan, atur ruangan interview bagi perusahaan yang mengajukan Walk-In Interview, lalu cetak penanda ruangan ukuran A4.</p>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+            <h2 class="text-base font-bold text-slate-900 mb-1">Perusahaan Peserta, Penempatan Tenant/Ruangan &amp; Cetak A4 ({{ $event->companies->count() }})</h2>
+            <p class="text-xs text-slate-500">Tentukan nomor tenant atau ruangan untuk setiap perusahaan, atur ruangan interview bagi perusahaan yang mengajukan Walk-In Interview, lalu cetak penanda ruangan ukuran A4.</p>
+        </div>
+        <a href="{{ route('admin.jobfair.sarpras-pdf', [$event, 'preview' => 1]) }}" target="_blank" class="btn-secondary py-1.5 px-3 text-xs shrink-0 self-start sm:self-center">
+            <i class="fas fa-tools text-brand-600"></i><span>Laporan Kebutuhan Sarpras (PDF)</span>
+        </a>
+    </div>
     <div class="overflow-x-auto">
         <table class="w-full text-sm">
             <thead>
