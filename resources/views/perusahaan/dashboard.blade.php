@@ -29,7 +29,7 @@
     </div>
 @endif
 
-@if($perusahaan && empty($perusahaan->logo_path))
+@if($perusahaan && empty($perusahaan->logo_path) && auth()->user()->isPerusahaanAdmin())
     <div class="mb-6 bg-sky-50 border border-sky-200 text-sky-900 px-4 py-3.5 rounded-xl text-sm flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-start gap-3">
             <i class="fas fa-image text-sky-600 mt-0.5"></i>
@@ -38,9 +38,41 @@
                 <p class="text-xs text-sky-800 mt-0.5">Unggah logo perusahaan Anda agar tampil menarik di kartu lowongan. Logo wajib dilengkapi sebelum lowongan dapat ditayangkan.</p>
             </div>
         </div>
-        @if(auth()->user()->isPerusahaanAdmin())
-            <a href="{{ route('perusahaan.profil.edit') }}" class="btn-primary py-1.5 px-3 text-xs">Upload Logo Sekarang</a>
-        @endif
+        <a href="{{ route('perusahaan.profil.edit') }}" class="btn-primary py-1.5 px-3 text-xs">Upload Logo Sekarang</a>
+    </div>
+@endif
+
+@if(($expiringLowongans ?? collect())->isNotEmpty())
+    <div class="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2.5 text-xs text-amber-950">
+        <div class="flex items-center justify-between gap-2">
+            <div class="font-bold text-sm flex items-center gap-2">
+                <i class="fas fa-hourglass-end text-amber-600"></i>
+                <span>Lowongan Akan Tutup dalam 7 Hari ({{ $expiringLowongans->count() }})</span>
+            </div>
+            <a href="{{ route('perusahaan.lowongan.index') }}" class="font-semibold text-amber-800 hover:underline">Kelola Lowongan &rarr;</a>
+        </div>
+        <div class="divide-y divide-amber-200/70">
+            @foreach($expiringLowongans as $expJob)
+                @php
+                    $daysLeft = max(0, (int) now()->startOfDay()->diffInDays($expJob->batas_lamaran->copy()->startOfDay(), false));
+                @endphp
+                <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="font-bold text-slate-900">{{ $expJob->judul }}</span>
+                        <span class="text-amber-800 ml-1">&bull; Tutup {{ $expJob->batas_lamaran->format('d/m/Y') }} ({{ $daysLeft === 0 ? 'hari ini' : $daysLeft.' hari lagi' }})</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <a href="{{ route('perusahaan.lowongan.pelamar', $expJob) }}" class="font-semibold text-brand-700 hover:underline">Pelamar</a>
+                        @if(auth()->user()->isPerusahaanAdmin())
+                            <form method="POST" action="{{ route('perusahaan.lowongan.extend', $expJob) }}" class="inline">
+                                @csrf
+                                <button type="submit" class="btn-secondary py-1 px-2.5 text-[11px] bg-white border-amber-300 text-amber-900 hover:bg-amber-100">Perpanjang +14 Hari</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
     </div>
 @endif
 

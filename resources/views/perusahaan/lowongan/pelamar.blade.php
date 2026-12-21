@@ -23,7 +23,7 @@
         @foreach($lowongan->recommendations as $rec)
             <div class="bg-white border border-slate-200 rounded-lg p-3">
                 <div class="font-bold text-slate-900">{{ $rec->alumni->user->name ?? '-' }}</div>
-                <div class="text-slate-500">{{ $rec->alumni->jurusan->nama ?? '-' }} &middot; Lulus {{ $rec->alumni->tahun_lulus ?? '-' }}</div>
+                <div class="text-slate-500">{{ $rec->alumni->jurusan->nama ?? '-' }} &middot; {{ $rec->alumni?->is_siswa_kelas_12 ? 'Siswa Kelas 12 (Est. Lulus '.($rec->alumni->tahun_lulus ?? '-').')' : 'Lulus '.($rec->alumni->tahun_lulus ?? '-') }}</div>
                 @if($rec->catatan)<div class="text-slate-600 mt-1">Catatan BKK: {{ $rec->catatan }}</div>@endif
             </div>
         @endforeach
@@ -127,7 +127,7 @@
                     </td>
                     <td class="py-3 pr-3 text-slate-700">
                         <div>{{ $lam->alumni->jurusan->nama ?? '-' }}</div>
-                        <div class="text-xs text-slate-500">Lulus {{ $lam->alumni->tahun_lulus ?? '-' }}</div>
+                        <div class="text-xs text-slate-500">{{ $lam->alumni?->is_siswa_kelas_12 ? 'Siswa Kelas 12 (Est. Lulus '.($lam->alumni->tahun_lulus ?? '-').')' : 'Lulus '.($lam->alumni->tahun_lulus ?? '-') }}</div>
                     </td>
                     <td class="py-3 pr-3 space-y-1.5">
                         <a href="{{ route('perusahaan.lamaran.cv', $lam) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">

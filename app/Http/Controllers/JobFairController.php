@@ -915,7 +915,47 @@ class JobFairController extends Controller
             $applications = $applications->values();
         }
 
-        return view('perusahaan.jobfair-stan', compact('perusahaan', 'jobfair', 'company', 'applications', 'currentInterview', 'queueStats'));
+        $boothVersion = implode(':', [
+            $queueStats['total'],
+            $queueStats['antre'],
+            $queueStats['menunggu'],
+            $currentInterview?->id ?? 0,
+            optional($allApplications->max('updated_at'))->timestamp ?? 0,
+        ]);
+
+        return view('perusahaan.jobfair-stan', compact('perusahaan', 'jobfair', 'company', 'applications', 'currentInterview', 'queueStats', 'boothVersion'));
+    }
+
+    public function companyBoothStatusJson(JobFair $jobfair)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        abort_unless($perusahaan, 403);
+
+        $company = JobFairCompany::where('job_fair_id', $jobfair->id)
+            ->where('perusahaan_id', $perusahaan->id)
+            ->firstOrFail(['id']);
+
+        $agg = JobFairApplication::where('job_fair_company_id', $company->id)
+            ->selectRaw("count(*) as total, sum(case when status = 'antre_interview' then 1 else 0 end) as antre, sum(case when status = 'menunggu' then 1 else 0 end) as menunggu, max(updated_at) as max_updated")
+            ->first();
+
+        $currentId = JobFairApplication::where('job_fair_company_id', $company->id)
+            ->where('status', 'sedang_interview')
+            ->value('id');
+
+        $maxTs = $agg?->max_updated ? \Illuminate\Support\Carbon::parse($agg->max_updated)->timestamp : 0;
+        $version = implode(':', [
+            (int) ($agg->total ?? 0),
+            (int) ($agg->antre ?? 0),
+            (int) ($agg->menunggu ?? 0),
+            (int) ($currentId ?? 0),
+            $maxTs,
+        ]);
+
+        return response()->json([
+            'total' => (int) ($agg->total ?? 0),
+            'version' => $version,
+        ]);
     }
 
     public function companyBoothScan(Request $request, JobFair $jobfair)

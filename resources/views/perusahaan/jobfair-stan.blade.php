@@ -18,6 +18,7 @@
             @csrf
             <button type="submit" class="btn-primary text-xs"><i class="fas fa-bullhorn"></i><span>Panggil Antrean Berikutnya</span></button>
         </form>
+        <span class="badge badge-amber self-center"><i class="fas fa-sync-alt fa-spin mr-1"></i>Pantau otomatis</span>
         <a href="{{ route('perusahaan.jobfair.index') }}" class="btn-secondary text-xs">&larr; Daftar Job Fair</a>
     </div>
 </div>
@@ -382,6 +383,23 @@
         a.download = 'QR-{{ $company->qr_token }}.png';
         a.click();
     };
+
+    const boothStatusEndpoint = @json(route('perusahaan.jobfair.stan.status', $jobfair));
+    const initialBoothVersion = @json($boothVersion ?? '');
+    setInterval(async () => {
+        if (document.hidden) return;
+        if (modal && !modal.classList.contains('hidden')) return;
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return;
+        try {
+            const res = await fetch(boothStatusEndpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data.version && data.version !== initialBoothVersion) {
+                window.location.reload();
+            }
+        } catch (e) {}
+    }, 15000);
 })();
 </script>
 @endpush

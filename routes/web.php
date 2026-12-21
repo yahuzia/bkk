@@ -317,6 +317,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/perusahaan/tim/{member}', [PerusahaanController::class, 'teamDestroy'])->name('perusahaan.tim.destroy');
     Route::get('/perusahaan/job-fair', [JobFairController::class, 'companyBoothList'])->name('perusahaan.jobfair.index');
     Route::get('/perusahaan/job-fair/{jobfair}/stan', [JobFairController::class, 'companyBoothShow'])->name('perusahaan.jobfair.stan');
+    Route::get('/perusahaan/job-fair/{jobfair}/stan/status', [JobFairController::class, 'companyBoothStatusJson'])
+        ->middleware('throttle:jobfair-status')
+        ->name('perusahaan.jobfair.stan.status');
     Route::get('/perusahaan/job-fair/{jobfair}/stan/export', [JobFairController::class, 'companyBoothExport'])->name('perusahaan.jobfair.stan.export');
     Route::get('/perusahaan/job-fair/{jobfair}/stan/pdf', [JobFairController::class, 'companyBoothPdf'])->name('perusahaan.jobfair.stan.pdf');
     Route::post('/perusahaan/job-fair/{jobfair}/stan/scan', [JobFairController::class, 'companyBoothScan'])->name('perusahaan.jobfair.stan.scan');

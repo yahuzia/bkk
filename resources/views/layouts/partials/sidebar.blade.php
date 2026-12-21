@@ -183,9 +183,17 @@
 
     @if($isPerusahaan)
         @php
-            $user->resolvePerusahaan();
+            $companyObj = $user->resolvePerusahaan();
             $teamRole = $user->perusahaanTeamRole();
             $isPerusahaanAdmin = $user->isPerusahaanAdmin();
+            $companyActionCount = $companyObj
+                ? \App\Models\Lamaran::whereHas('lowongan', fn ($q) => $q->where('perusahaan_id', $companyObj->id))
+                    ->where('status', 'dikirim')
+                    ->count()
+                  + \App\Models\LamaranDocument::whereHas('lamaran.lowongan', fn ($q) => $q->where('perusahaan_id', $companyObj->id))
+                    ->where('status', 'diunggah')
+                    ->count()
+                : 0;
         @endphp
         <div class="space-y-1">
             <div class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -202,8 +210,11 @@
                     <i class="fas fa-building w-4 text-center"></i><span>Profil &amp; PIC</span>
                 </a>
             @endif
-            <a href="{{ route('perusahaan.lowongan.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.lowongan.*') || request()->routeIs('perusahaan.lamaran.*')) }}">
-                <i class="fas fa-briefcase w-4 text-center"></i><span>Lowongan &amp; Pelamar</span>
+            <a href="{{ route('perusahaan.lowongan.index') }}" class="{{ $linkClass(request()->routeIs('perusahaan.lowongan.*') || request()->routeIs('perusahaan.lamaran.*')) }} justify-between">
+                <span class="flex items-center gap-2.5"><i class="fas fa-briefcase w-4 text-center"></i><span>Lowongan &amp; Pelamar</span></span>
+                @if($companyActionCount > 0)
+                    <span class="badge badge-amber text-[10px] py-0 px-1.5">{{ $companyActionCount }}</span>
+                @endif
             </a>
             <a href="{{ route('perusahaan.talent-pool') }}" class="{{ $linkClass(request()->routeIs('perusahaan.talent-pool')) }}">
                 <i class="fas fa-user-check w-4 text-center"></i><span>Talent Pool</span>

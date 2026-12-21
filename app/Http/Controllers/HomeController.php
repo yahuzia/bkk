@@ -386,12 +386,23 @@ class HomeController extends Controller
             ->take(5)
             ->get();
 
+        $expiringLowongans = $perusahaan
+            ? Lowongan::where('perusahaan_id', $perusahaan->id)
+                ->aktif()
+                ->whereNotNull('batas_lamaran')
+                ->whereBetween('batas_lamaran', [now()->startOfDay(), now()->addDays(7)->endOfDay()])
+                ->orderBy('batas_lamaran')
+                ->take(5)
+                ->get()
+            : collect();
+
         return view('perusahaan.dashboard', compact(
             'perusahaan',
             'stats',
             'recentApplicants',
             'pendingOnboardingDocs',
-            'upcomingSchedules'
+            'upcomingSchedules',
+            'expiringLowongans'
         ));
     }
 }

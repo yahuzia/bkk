@@ -22,9 +22,14 @@
                         <div class="font-semibold text-slate-900 text-sm">{{ $ev->nama }}</div>
                         <div class="text-xs text-slate-500">{{ $ev->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $ev->lokasi ?? '-' }}</div>
                     </div>
-                    @if($ev->terbuka_untuk_umum)
-                        <span class="badge badge-blue text-[10px] shrink-0">Terbuka untuk Umum</span>
-                    @endif
+                    <div class="flex flex-wrap justify-end gap-1 shrink-0">
+                        @if($ev->terbuka_untuk_umum)
+                            <span class="badge badge-blue text-[10px]">Terbuka untuk Umum</span>
+                        @endif
+                        @if($ev->isRestrictedToSpecificCohort())
+                            <span class="badge badge-amber text-[10px]">{{ $ev->target_angkatan_label }}</span>
+                        @endif
+                    </div>
                 </div>
                 <details>
                     <summary class="cursor-pointer btn-primary text-xs inline-flex py-1.5 px-3"><i class="fas fa-store"></i><span>Daftarkan Stan Sekarang</span></summary>
@@ -55,7 +60,13 @@
     <h2 class="text-base font-bold text-slate-900 mb-3">Keikutsertaan Job Fair Anda ({{ $registrations->count() }})</h2>
     @if($registrations->isEmpty())
         <div class="text-center py-8 text-sm text-slate-500">
-            Perusahaan Anda belum terdaftar di event job fair. Buka halaman <a href="{{ route('jobfair.publik') }}" class="text-brand-600 font-semibold underline">Job Fair</a> untuk mendaftar stan.
+            @if(auth()->user()->isPerusahaanAdmin() && $openEvents->isNotEmpty())
+                Perusahaan Anda belum terdaftar di event job fair. Gunakan kotak <strong>Event Job Fair Sedang Dibuka</strong> di atas untuk mendaftarkan stan.
+            @elseif(auth()->user()->isPerusahaanAdmin())
+                Perusahaan Anda belum terdaftar di event job fair mana pun saat ini.
+            @else
+                Perusahaan Anda belum terdaftar di event job fair. Hubungi Admin/Owner perusahaan untuk mendaftarkan stan.
+            @endif
         </div>
     @else
         <div class="overflow-x-auto">
@@ -73,7 +84,12 @@
                     @foreach($registrations as $reg)
                         <tr>
                             <td class="py-3 pr-3">
-                                <div class="font-semibold text-slate-900">{{ $reg->jobFair->nama ?? '-' }}</div>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="font-semibold text-slate-900">{{ $reg->jobFair->nama ?? '-' }}</span>
+                                    @if($reg->jobFair?->isRestrictedToSpecificCohort())
+                                        <span class="badge badge-amber text-[10px]">{{ $reg->jobFair->target_angkatan_label }}</span>
+                                    @endif
+                                </div>
                                 <div class="text-xs text-slate-500">{{ optional($reg->jobFair->tanggal_mulai)->format('d/m/Y H:i') }} &middot; Posisi: {{ $reg->posisi_dibuka }}</div>
                             </td>
                             <td class="py-3 pr-3 text-xs space-y-1">
