@@ -97,9 +97,8 @@ th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #3
                 <th style="width: 190px;">Nama Perusahaan &amp; PIC</th>
                 <th style="width: 105px;">Tenant / Lokasi</th>
                 <th>Kebutuhan Stan &amp; Perlengkapan</th>
-                <th style="width: 130px;">Ruang Interview</th>
-                <th style="width: 68px; text-align: center;">Status</th>
-                <th style="width: 72px; text-align: center;">Ceklis Sarpras</th>
+                <th style="width: 135px;">Ruang Interview</th>
+                <th style="width: 80px; text-align: center;">Ceklis Sarpras</th>
             </tr>
         </thead>
         <tbody>
@@ -125,16 +124,13 @@ th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #3
                             <span style="color: #64748b;">Tidak butuh ruang khusus</span>
                         @endif
                     </td>
-                    <td style="text-align: center;">
-                        <span class="badge {{ $comp->status === 'disetujui' ? 'badge-ok' : 'badge-wait' }}">{{ ucfirst($comp->status) }}</span>
-                    </td>
                     <td style="text-align: center; vertical-align: middle;">
                         <span class="chk-box"></span> Siap
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" style="text-align: center; padding: 14px; color: #64748b;">Belum ada perusahaan peserta aktif yang mendaftar stan.</td>
+                    <td colspan="6" style="text-align: center; padding: 14px; color: #64748b;">Belum ada perusahaan peserta aktif yang mendaftar stan.</td>
                 </tr>
             @endforelse
         </tbody>
@@ -157,14 +153,14 @@ th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #3
     <table class="sign-table">
         <tr>
             <td>
-                <div>Mengetahui / Mengajukan,</div>
+                <div>Mengajukan,</div>
                 <div style="font-weight: bold;">Koordinator / Staf BKK {{ config('school.short_name') }}</div>
                 <div style="height: 44px;"></div>
                 <div>( ............................................ )</div>
             </td>
             <td>
-                <div>Diterima / Disiapkan Oleh,</div>
-                <div style="font-weight: bold;">Bagian Sarana &amp; Prasarana (Sarpras)</div>
+                <div>Mengetahui / Menyetujui,</div>
+                <div style="font-weight: bold;">Waka Sarana &amp; Prasarana (Sarpras)</div>
                 <div style="height: 44px;"></div>
                 <div>( ............................................ )</div>
             </td>
