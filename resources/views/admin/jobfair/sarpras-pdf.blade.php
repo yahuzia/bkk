@@ -6,10 +6,18 @@
 <style>
 @page { margin: 13mm 15mm; }
 body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; color: #0f172a; font-size: 9.5px; line-height: 1.4; margin: 0; }
-.kop { border-bottom: 2.5px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
-.kop-title { font-size: 13.5px; font-weight: bold; text-transform: uppercase; }
-.kop-sub { font-size: 11px; font-weight: bold; color: #1d4ed8; margin-top: 2px; }
-.kop-meta { font-size: 9px; color: #475569; margin-top: 2px; }
+.kop-wrap { margin-bottom: 11px; }
+.kop-table { border: none; margin: 0; width: 100%; }
+.kop-table td { border: none; padding: 0; vertical-align: middle; }
+.kop-org { font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.8px; color: #1e293b; }
+.kop-school { font-size: 15.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 1px; }
+.kop-addr { font-size: 8.8px; color: #334155; margin-top: 2px; }
+.kop-rule-thick { border-top: 2.5px solid #0f172a; margin-top: 7px; }
+.kop-rule-thin { border-top: 0.8px solid #0f172a; margin-top: 1.5px; }
+.doc-head { text-align: center; margin: 0 0 8px 0; }
+.doc-title { font-size: 11.5px; font-weight: bold; text-transform: uppercase; text-decoration: underline; letter-spacing: 0.4px; color: #0f172a; }
+.doc-meta-table { width: 100%; border-collapse: collapse; margin: 0 0 8px 0; }
+.doc-meta-table td { border: none; padding: 1.5px 4px; font-size: 9px; color: #334155; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; vertical-align: top; }
 th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #334155; }
@@ -29,33 +37,63 @@ th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #3
     @php
         $logoSekolah = \App\Models\SiteSetting::logoDataUri('logo_path');
         $logoBkk = \App\Models\SiteSetting::logoDataUri('bkk_logo_path');
+        $kontakParts = array_filter([
+            config('school.phone') ? 'Telp. ' . config('school.phone') : null,
+            (config('school.bkk_email') ?: config('school.email')) ? 'Email: ' . (config('school.bkk_email') ?: config('school.email')) : null,
+        ]);
     @endphp
 
-    <div class="kop">
-        <table style="border: none; margin: 0; width: 100%;">
+    <div class="kop-wrap">
+        <table class="kop-table">
             <tr>
-                @if($logoSekolah)
-                    <td style="border: none; width: 56px; padding: 0 10px 0 0; vertical-align: middle;">
-                        <img src="{{ $logoSekolah }}" alt="Logo Sekolah" style="width: 48px; height: 48px; object-fit: contain;">
-                    </td>
-                @endif
-                <td style="border: none; padding: 0; vertical-align: middle;">
-                    <div class="kop-title">Bursa Kerja Khusus (BKK) {{ config('school.name') }}</div>
-                    <div class="kop-sub">Daftar Rekap Kebutuhan Stan &amp; Sarana Prasarana (Sarpras): {{ $event->nama }}</div>
-                    <div class="kop-meta">
-                        Jadwal: {{ $event->tanggal_mulai->format('d/m/Y H:i') }}@if($event->tanggal_selesai) s.d. {{ $event->tanggal_selesai->format('d/m/Y H:i') }}@endif
-                        &nbsp;|&nbsp; Lokasi: {{ $event->lokasi ?? '-' }}
-                        &nbsp;|&nbsp; Dicetak: {{ now()->format('d/m/Y H:i') }}
-                    </div>
+                <td style="width: 68px; text-align: left;">
+                    @if($logoSekolah)
+                        <img src="{{ $logoSekolah }}" alt="Logo Sekolah" style="width: 54px; height: 54px; object-fit: contain;">
+                    @endif
                 </td>
-                @if($logoBkk && $logoBkk !== $logoSekolah)
-                    <td style="border: none; width: 56px; padding: 0 0 0 10px; text-align: right; vertical-align: middle;">
-                        <img src="{{ $logoBkk }}" alt="Logo BKK" style="width: 48px; height: 48px; object-fit: contain;">
-                    </td>
-                @endif
+                <td style="text-align: center; padding: 0 8px;">
+                    <div class="kop-org">Bursa Kerja Khusus (BKK)</div>
+                    <div class="kop-school">{{ config('school.name') }}</div>
+                    @if(config('school.address'))
+                        <div class="kop-addr">{{ config('school.address') }}</div>
+                    @endif
+                    @if(!empty($kontakParts))
+                        <div class="kop-addr">{{ implode('  |  ', $kontakParts) }}</div>
+                    @endif
+                </td>
+                <td style="width: 68px; text-align: right;">
+                    @if($logoBkk && $logoBkk !== $logoSekolah)
+                        <img src="{{ $logoBkk }}" alt="Logo BKK" style="width: 54px; height: 54px; object-fit: contain;">
+                    @endif
+                </td>
             </tr>
         </table>
+        <div class="kop-rule-thick"></div>
+        <div class="kop-rule-thin"></div>
     </div>
+
+    <div class="doc-head">
+        <div class="doc-title">Daftar Rekap Kebutuhan Stan &amp; Sarana Prasarana Job Fair</div>
+    </div>
+
+    <table class="doc-meta-table">
+        <tr>
+            <td style="width: 85px;"><strong>Agenda</strong></td>
+            <td style="width: 10px;">:</td>
+            <td>{{ $event->nama }}</td>
+            <td style="width: 90px;"><strong>Lokasi</strong></td>
+            <td style="width: 10px;">:</td>
+            <td style="width: 220px;">{{ $event->lokasi ?? '-' }}</td>
+        </tr>
+        <tr>
+            <td><strong>Jadwal Acara</strong></td>
+            <td>:</td>
+            <td>{{ $event->tanggal_mulai->format('d/m/Y H:i') }}@if($event->tanggal_selesai) s.d. {{ $event->tanggal_selesai->format('d/m/Y H:i') }}@endif WIB</td>
+            <td><strong>Tanggal Cetak</strong></td>
+            <td>:</td>
+            <td>{{ now()->format('d/m/Y H:i') }} WIB</td>
+        </tr>
+    </table>
 
     <table class="summary-table" style="margin-top: 0;">
         <tr>
