@@ -1404,6 +1404,39 @@ class JobFairController extends Controller
         return back()->with('success', "{$application->nama_pelamar} dilewati sementara ke daftar Menunggu.");
     }
 
+    public function companyBoothDestroyApplication(JobFairApplication $application)
+    {
+        $perusahaan = Auth::user()->resolvePerusahaan();
+        $application->load(['company.jobFair', 'lamaran', 'alumni.user', 'participant']);
+        abort_unless($perusahaan && $application->company?->perusahaan_id === $perusahaan->id, 403);
+
+        $company = $application->company;
+        $companyId = (int) $application->job_fair_company_id;
+        $nama = $application->nama_pelamar;
+        $lamaran = $application->lamaran;
+
+        DB::transaction(function () use ($application, $company, $lamaran) {
+            $application->delete();
+
+            if (
+                $lamaran
+                && $company?->lowongan_id
+                && (int) $lamaran->lowongan_id === (int) $company->lowongan_id
+                && ! JobFairApplication::where('lamaran_id', $lamaran->id)->exists()
+            ) {
+                $lamaran->delete();
+            }
+        });
+
+        if ($companyId) {
+            $this->forgetBoothQueueCache($companyId);
+        }
+
+        ActivityLog::record('hapus_pelamar_stan', "Menghapus pelamar stan {$nama} pada {$company?->jobFair?->nama}", $company);
+
+        return back()->with('success', "Data pelamar stan {$nama} berhasil dihapus. Peserta dapat scan/mendaftar ulang jika diperlukan.");
+    }
+
     public function companyBoothApplicantCv(Request $request, JobFairApplication $application)
     {
         $perusahaan = Auth::user()->resolvePerusahaan();

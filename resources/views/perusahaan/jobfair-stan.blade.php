@@ -277,18 +277,36 @@
                                 </form>
                             </details>
 
-                            <form method="POST" action="{{ route('perusahaan.jobfair.application.status', $app) }}" class="flex flex-wrap gap-1.5 items-center">
-                                @csrf @method('PATCH')
-                                <select name="status" class="input py-1 text-xs w-36">
-                                    <option value="menunggu" {{ $app->status === 'menunggu' ? 'selected' : '' }}>Menunggu</option>
-                                    <option value="antre_interview" {{ $app->status === 'antre_interview' ? 'selected' : '' }}>Antre Interview</option>
-                                    <option value="sedang_interview" {{ $app->status === 'sedang_interview' ? 'selected' : '' }}>Sedang Interview</option>
-                                    <option value="selesai" {{ $app->status === 'selesai' ? 'selected' : '' }}>Selesai</option>
-                                    <option value="ditolak" {{ $app->status === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
-                                </select>
-                                <input type="text" name="catatan" value="{{ $app->catatan }}" placeholder="Catatan..." class="input py-1 text-xs w-36">
-                                <button type="submit" class="btn-secondary py-1 px-2.5 text-xs">Ubah</button>
-                            </form>
+                            <div class="flex flex-wrap items-start gap-2 pt-1">
+                                <details data-edit-status class="group">
+                                    <summary class="list-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-[11px] cursor-pointer select-none">
+                                        <i class="fas fa-sliders-h text-slate-500"></i>
+                                        <span>Ubah Status</span>
+                                    </summary>
+                                    <form method="POST" action="{{ route('perusahaan.jobfair.application.status', $app) }}" class="mt-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                                        @csrf @method('PATCH')
+                                        <div class="flex flex-wrap gap-1.5 items-center">
+                                            <select name="status" class="input py-1 text-xs w-40">
+                                                <option value="menunggu" {{ $app->status === 'menunggu' ? 'selected' : '' }}>Menunggu</option>
+                                                <option value="antre_interview" {{ $app->status === 'antre_interview' ? 'selected' : '' }}>Antre Interview</option>
+                                                <option value="sedang_interview" {{ $app->status === 'sedang_interview' ? 'selected' : '' }}>Sedang Interview</option>
+                                                <option value="selesai" {{ $app->status === 'selesai' ? 'selected' : '' }}>Selesai</option>
+                                                <option value="ditolak" {{ $app->status === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
+                                            </select>
+                                            <input type="text" name="catatan" value="{{ $app->catatan }}" placeholder="Catatan..." class="input py-1 text-xs w-40">
+                                            <button type="submit" class="btn-primary py-1 px-2.5 text-xs">Simpan</button>
+                                        </div>
+                                    </form>
+                                </details>
+
+                                <form method="POST" action="{{ route('perusahaan.jobfair.application.destroy', $app) }}" onsubmit="return confirm('Hapus {{ addslashes($app->nama_pelamar) }} dari daftar stan ini? Setelah dihapus, peserta dapat scan atau daftar ulang untuk uji coba.');" class="inline">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-[11px] cursor-pointer">
+                                        <i class="fas fa-trash-alt"></i>
+                                        <span>Hapus</span>
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 @empty
@@ -401,6 +419,7 @@
     async function pollBoothStatus() {
         if (document.hidden || boothPollInFlight) return;
         if (modal && !modal.classList.contains('hidden')) return;
+        if (document.querySelector('details[data-edit-status][open]')) return;
         const activeTag = document.activeElement?.tagName;
         if (activeTag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return;
         boothPollInFlight = true;

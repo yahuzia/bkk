@@ -330,6 +330,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/perusahaan/job-fair/lamaran/{application}/nilai', [JobFairController::class, 'companyBoothScore'])->name('perusahaan.jobfair.application.score');
     Route::post('/perusahaan/job-fair/lamaran/{application}/lewati', [JobFairController::class, 'companyBoothSkip'])->name('perusahaan.jobfair.application.skip');
     Route::patch('/perusahaan/job-fair/lamaran/{application}/status', [JobFairController::class, 'companyBoothUpdateStatus'])->name('perusahaan.jobfair.application.status');
+    Route::delete('/perusahaan/job-fair/lamaran/{application}', [JobFairController::class, 'companyBoothDestroyApplication'])->name('perusahaan.jobfair.application.destroy');
     Route::get('/perusahaan/job-fair/lamaran/{application}/cv', [JobFairController::class, 'companyBoothApplicantCv'])->name('perusahaan.jobfair.application.cv');
     Route::get('/perusahaan/job-fair/lamaran/{application}/cv/download', [JobFairController::class, 'companyBoothApplicantCvDownload'])->name('perusahaan.jobfair.application.cv.download');
     Route::post('/perusahaan/job-fair/{jobfair}/daftar', [JobFairController::class, 'registerCompany'])->name('perusahaan.jobfair.register');
