@@ -10,7 +10,6 @@
     $skills = is_array($alumni->keahlian)
         ? array_values(array_filter(array_map('trim', $alumni->keahlian)))
         : array_values(array_filter(array_map('trim', explode(',', (string) ($alumni->keahlian_text ?? '')))));
-    $logoBkk = \App\Models\SiteSetting::logoDataUri('bkk_logo_path') ?: \App\Models\SiteSetting::logoDataUri('logo_path');
     $cvTemplate = $template ?? 'profesional';
     $experiences = collect(is_array($alumni->pengalaman) ? $alumni->pengalaman : [])
         ->map(fn ($item) => is_array($item) ? implode(' - ', array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', $item))) : trim((string) $item))
@@ -68,24 +67,13 @@ body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; color: #0f172a; f
 <body>
 @if($cvTemplate === 'deskriptif')
     <div class="ats-head">
-        <table style="width: 100%; border-collapse: collapse;">
-            <tr>
-                <td style="vertical-align: top;">
-                    <div class="ats-name">{{ $fullName }}</div>
-                    <div class="ats-sub">{{ $alumni->jurusan->nama ?? ($isKelas12 ? 'Siswa SMK' : 'Lulusan SMK') }} &bull; {{ $cohortSubtitle }}</div>
-                    <div class="ats-contact">
-                        Email: {{ $alumni->user->email ?? '-' }}
-                        @if($alumni->user->phone) &nbsp;|&nbsp; Telp/WA: {{ $alumni->user->phone }} @endif
-                        @if($alumni->alamat) &nbsp;|&nbsp; Alamat: {{ $alumni->alamat }} @endif
-                    </div>
-                </td>
-                @if($logoBkk)
-                    <td style="width: 52px; text-align: right; vertical-align: top;">
-                        <img src="{{ $logoBkk }}" alt="Logo" style="width: 42px; height: 42px; object-fit: contain;">
-                    </td>
-                @endif
-            </tr>
-        </table>
+        <div class="ats-name">{{ $fullName }}</div>
+        <div class="ats-sub">{{ $alumni->jurusan->nama ?? ($isKelas12 ? 'Siswa SMK' : 'Lulusan SMK') }} &bull; {{ $cohortSubtitle }}</div>
+        <div class="ats-contact">
+            Email: {{ $alumni->user->email ?? '-' }}
+            @if($alumni->user->phone) &nbsp;|&nbsp; Telp/WA: {{ $alumni->user->phone }} @endif
+            @if($alumni->alamat) &nbsp;|&nbsp; Alamat: {{ $alumni->alamat }} @endif
+        </div>
     </div>
 
     <div class="ats-sec">Ringkasan Profil</div>

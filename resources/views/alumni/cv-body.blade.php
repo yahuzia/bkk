@@ -10,7 +10,6 @@
     $skills = is_array($alumni->keahlian)
         ? array_values(array_filter(array_map('trim', $alumni->keahlian)))
         : array_values(array_filter(array_map('trim', explode(',', (string) ($alumni->keahlian_text ?? '')))));
-    $cvLogo = config('school.bkk_logo_path') ?: config('school.logo_path');
     $cvTemplate = $template ?? 'profesional';
     $experiences = collect(is_array($alumni->pengalaman) ? $alumni->pengalaman : [])
         ->map(fn ($item) => is_array($item) ? implode(' - ', array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', $item))) : trim((string) $item))
@@ -28,7 +27,7 @@
 @if($cvTemplate === 'deskriptif')
 {{-- ==================== TEMPLATE 2: DESKRIPTIF / ATS FORMAL (1 KOLOM) ==================== --}}
 <div class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-9 space-y-6 text-slate-900">
-    <div class="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+    <div class="border-b-2 border-slate-900 pb-4">
         <div>
             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight uppercase text-slate-950">{{ $fullName }}</h1>
             <p class="text-sm font-semibold text-slate-700 mt-1">{{ $alumni->jurusan->nama ?? ($isKelas12 ? 'Siswa SMK' : 'Lulusan SMK') }} &bull; {{ $cohortSubtitle }}</p>
@@ -38,11 +37,6 @@
                 @if($alumni->alamat) &nbsp;|&nbsp; Alamat: {{ $alumni->alamat }} @endif
             </p>
         </div>
-        @if($cvLogo)
-            <div class="flex items-center gap-2 shrink-0 text-right">
-                <img src="{{ route('media.show', $cvLogo) }}" alt="Logo" class="w-11 h-11 rounded-lg border border-slate-200 object-contain p-0.5 bg-white">
-            </div>
-        @endif
     </div>
 
     <div>
