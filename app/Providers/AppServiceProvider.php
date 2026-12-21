@@ -53,8 +53,8 @@ class AppServiceProvider extends ServiceProvider
                 : 'tok:'.strtoupper((string) ($request->route('token') ?: $request->ip()));
 
             return [
-                Limit::perMinute(20)->by($key),
-                Limit::perMinute(360)->by('ip:'.$request->ip()),
+                Limit::perMinute(30)->by($key),
+                Limit::perMinute(900)->by('ip:'.$request->ip()),
             ];
         });
         try {

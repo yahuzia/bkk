@@ -397,20 +397,34 @@
 
     const boothStatusEndpoint = @json(route('perusahaan.jobfair.stan.status', $jobfair));
     const initialBoothVersion = @json($boothVersion ?? '');
-    setInterval(async () => {
-        if (document.hidden) return;
+    let boothPollInFlight = false;
+    async function pollBoothStatus() {
+        if (document.hidden || boothPollInFlight) return;
         if (modal && !modal.classList.contains('hidden')) return;
         const activeTag = document.activeElement?.tagName;
         if (activeTag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return;
+        boothPollInFlight = true;
         try {
-            const res = await fetch(boothStatusEndpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            const res = await fetch(boothStatusEndpoint, {
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
+                credentials: 'same-origin',
+            });
             if (!res.ok) return;
             const data = await res.json();
             if (data.version && data.version !== initialBoothVersion) {
-                window.location.reload();
+                window.location.replace(window.location.href);
             }
-        } catch (e) {}
-    }, 15000);
+        } catch (e) {
+        } finally {
+            boothPollInFlight = false;
+        }
+    }
+    setInterval(pollBoothStatus, 6000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) pollBoothStatus();
+    });
+    window.addEventListener('focus', pollBoothStatus);
 })();
 </script>
 @endpush

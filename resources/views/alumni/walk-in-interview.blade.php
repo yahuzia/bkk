@@ -5,6 +5,7 @@
 @section('content')
 @php
     $hasLiveQueue = $applications->whereIn('status', ['antre_interview', 'sedang_interview'])->isNotEmpty();
+    $hasWatchableQueue = $applications->whereIn('status', ['menunggu', 'antre_interview', 'sedang_interview'])->isNotEmpty();
 @endphp
 
 <div class="max-w-5xl mx-auto space-y-6">
@@ -26,8 +27,10 @@
                 <h2 class="text-base font-bold text-slate-900"><i class="fas fa-list-ol text-brand-600 mr-1.5"></i>Antrean Walk-In Interview Saya ({{ $applications->count() }})</h2>
                 <p class="text-xs text-slate-500">Anda akan mendapat notifikasi otomatis ketika sisa antrean di depan Anda tinggal 2&ndash;3 peserta.</p>
             </div>
-            @if($hasLiveQueue)
-                <span class="badge badge-amber self-start sm:self-center"><i class="fas fa-sync-alt fa-spin mr-1"></i>Pembaruan otomatis aktif</span>
+            @if($hasWatchableQueue)
+                <span class="badge {{ $hasLiveQueue ? 'badge-amber' : 'badge-slate' }} self-start sm:self-center">
+                    <i class="fas fa-sync-alt fa-spin mr-1"></i>{{ $hasLiveQueue ? 'Update otomatis tiap 5 detik' : 'Pantau status otomatis' }}
+                </span>
             @endif
         </div>
 
@@ -52,7 +55,7 @@
                             default => 'badge-slate',
                         };
                     @endphp
-                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 sm:p-5">
+                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" data-soon="{{ $isSoon ? '1' : '0' }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 sm:p-5">
                         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div class="space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -318,20 +321,38 @@
         r.readAsDataURL(f);
     });
 
-    @if($hasLiveQueue)
-        // Polling ringan JSON setiap 20 detik saat tab aktif & kamera tidak dipakai
+    @if($hasWatchableQueue)
+        // Polling cepat tanpa cache agar status Dipanggil Wawancara langsung tampil di HP tanpa refresh manual
         const statusEndpoint = @json(route('alumni.walk-in-interview.status'));
-        setInterval(async () => {
-            if (stream || submitting || document.hidden) return;
+        const pollMs = {{ $hasLiveQueue ? 5000 : 8000 }};
+        let pollInFlight = false;
+
+        async function pollWalkInStatus() {
+            if (stream || submitting || document.hidden || pollInFlight) return;
+            pollInFlight = true;
             try {
-                const res = await fetch(statusEndpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                const res = await fetch(statusEndpoint, {
+                    cache: 'no-store',
+                    headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
+                    credentials: 'same-origin',
+                });
                 if (!res.ok) return;
                 const payload = await res.json();
                 let needReload = false;
+                let calledNow = false;
+
                 (payload.items || []).forEach((item) => {
                     const card = document.querySelector(`[data-app-card="${item.id}"]`);
                     if (!card) { needReload = true; return; }
-                    if (card.dataset.status !== item.status) { needReload = true; return; }
+                    if (card.dataset.status !== item.status) {
+                        if (item.status === 'sedang_interview') calledNow = true;
+                        needReload = true;
+                        return;
+                    }
+                    if (card.dataset.soon !== (item.is_soon ? '1' : '0')) {
+                        needReload = true;
+                        return;
+                    }
                     const servEl = card.querySelector('[data-q-serving]');
                     if (servEl) servEl.textContent = item.current_serving_no ? `#${item.current_serving_no}` : 'Belum mulai';
                     const aheadEl = card.querySelector('[data-q-ahead]');
@@ -339,9 +360,24 @@
                         aheadEl.textContent = item.ahead_count === 0 ? 'Berikutnya!' : `${item.ahead_count} peserta`;
                     }
                 });
-                if (needReload) window.location.reload();
-            } catch (e) {}
-        }, 20000);
+
+                if (calledNow && navigator.vibrate) {
+                    try { navigator.vibrate([200, 100, 200]); } catch (_) {}
+                }
+                if (needReload) {
+                    window.location.replace(window.location.href);
+                }
+            } catch (e) {
+            } finally {
+                pollInFlight = false;
+            }
+        }
+
+        setInterval(pollWalkInStatus, pollMs);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) pollWalkInStatus();
+        });
+        window.addEventListener('focus', pollWalkInStatus);
     @endif
 })();
 </script>

@@ -5,6 +5,7 @@
 @section('content')
 @php
     $hasLiveQueue = $applications->whereIn('status', ['antre_interview', 'sedang_interview'])->isNotEmpty();
+    $hasWatchableQueue = $applications->whereIn('status', ['menunggu', 'antre_interview', 'sedang_interview'])->isNotEmpty();
 @endphp
 
 <div class="max-w-5xl mx-auto space-y-6">
@@ -96,7 +97,7 @@
                             default => 'badge-slate',
                         };
                     @endphp
-                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" data-soon="{{ $isSoon ? '1' : '0' }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-extrabold text-slate-900">{{ $comp?->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra' }}</span>
@@ -284,25 +285,53 @@
     });
     stopBtn?.addEventListener('click', stopCam);
 
-    @if($hasLiveQueue)
+    @if($hasWatchableQueue)
     const statusEndpoint = @json(route('jobfair.public.ticket.status', $participant->token));
-    setInterval(async () => {
-        if (stream || submitting || document.hidden) return;
+    const pollMs = {{ $hasLiveQueue ? 5000 : 8000 }};
+    let pollInFlight = false;
+
+    async function pollPublicQueueStatus() {
+        if (stream || submitting || document.hidden || pollInFlight) return;
+        pollInFlight = true;
         try {
-            const res = await fetch(statusEndpoint, { headers: { 'Accept': 'application/json' } });
+            const res = await fetch(statusEndpoint, {
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
+            });
             if (!res.ok) return;
             const payload = await res.json();
             let needReload = false;
+            let calledNow = false;
             (payload.items || []).forEach((item) => {
                 const card = document.querySelector(`[data-app-card="${item.id}"]`);
                 if (!card) { needReload = true; return; }
-                if (card.dataset.status !== item.status) { needReload = true; return; }
+                if (card.dataset.status !== item.status) {
+                    if (item.status === 'sedang_interview') calledNow = true;
+                    needReload = true;
+                    return;
+                }
+                if (card.dataset.soon !== (item.is_soon ? '1' : '0')) {
+                    needReload = true;
+                    return;
+                }
                 const aheadEl = card.querySelector('[data-q-ahead]');
                 if (aheadEl) aheadEl.textContent = item.ahead_count;
             });
-            if (needReload) window.location.reload();
-        } catch (e) {}
-    }, 20000);
+            if (calledNow && navigator.vibrate) {
+                try { navigator.vibrate([200, 100, 200]); } catch (_) {}
+            }
+            if (needReload) window.location.replace(window.location.href);
+        } catch (e) {
+        } finally {
+            pollInFlight = false;
+        }
+    }
+
+    setInterval(pollPublicQueueStatus, pollMs);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) pollPublicQueueStatus();
+    });
+    window.addEventListener('focus', pollPublicQueueStatus);
     @endif
 })();
 </script>

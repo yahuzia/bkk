@@ -733,7 +733,9 @@ class JobFairController extends Controller
                 ->get()
         );
 
-        return response()->json($this->formatWalkInQueuePayload($applications));
+        return response()
+            ->json($this->formatWalkInQueuePayload($applications))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     public function publicPreApplyBooth(Request $request, string $token, JobFairCompany $company)
@@ -906,7 +908,9 @@ class JobFairController extends Controller
                 ->get()
         );
 
-        return response()->json($this->formatWalkInQueuePayload($applications));
+        return response()
+            ->json($this->formatWalkInQueuePayload($applications))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     public function alumniScanBooth(Request $request)
@@ -1083,7 +1087,7 @@ class JobFairController extends Controller
         return response()->json([
             'total' => (int) ($agg->total ?? 0),
             'version' => $version,
-        ]);
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     public function companyBoothScan(Request $request, JobFair $jobfair)
@@ -1258,6 +1262,7 @@ class JobFairController extends Controller
             'status' => 'ditolak',
             'catatan' => $data['catatan'] ?? $application->catatan,
         ]);
+        $this->forgetBoothQueueCache($company->id);
         $this->syncBoothLamaranStatus($application, 'ditolak');
 
         if ($application->alumni?->user) {
@@ -1854,7 +1859,7 @@ class JobFairController extends Controller
      */
     private function getBoothQueueSnapshot(int $companyId): array
     {
-        return Cache::remember("jobfair:booth_queue:{$companyId}", 10, function () use ($companyId) {
+        return Cache::remember("jobfair:booth_queue:{$companyId}", 4, function () use ($companyId) {
             $currentServing = JobFairApplication::where('job_fair_company_id', $companyId)
                 ->where('status', 'sedang_interview')
                 ->orderBy('nomor_antrean')
