@@ -7,7 +7,7 @@
 @page { margin: 13mm 15mm; }
 body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; color: #0f172a; font-size: 9.5px; line-height: 1.4; margin: 0; }
 .kop-wrap { margin-bottom: 11px; }
-.kop-table { border: none; margin: 0; width: 100%; }
+.kop-table { border: none; margin: 0 auto; width: auto; }
 .kop-table td { border: none; padding: 0; vertical-align: middle; }
 .kop-org { font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.8px; color: #1e293b; }
 .kop-school { font-size: 15.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; color: #0f172a; margin-top: 1px; }
@@ -46,12 +46,12 @@ th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #3
     <div class="kop-wrap">
         <table class="kop-table">
             <tr>
-                <td style="width: 68px; text-align: left;">
-                    @if($logoSekolah)
-                        <img src="{{ $logoSekolah }}" alt="Logo Sekolah" style="width: 54px; height: 54px; object-fit: contain;">
-                    @endif
-                </td>
-                <td style="text-align: center; padding: 0 8px;">
+                @if($logoSekolah)
+                    <td style="padding-right: 14px; text-align: center;">
+                        <img src="{{ $logoSekolah }}" alt="Logo Sekolah" style="width: 56px; height: 56px; object-fit: contain;">
+                    </td>
+                @endif
+                <td style="text-align: center;">
                     <div class="kop-org">Bursa Kerja Khusus (BKK)</div>
                     <div class="kop-school">{{ config('school.name') }}</div>
                     @if(config('school.address'))
@@ -61,11 +61,11 @@ th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; color: #3
                         <div class="kop-addr">{{ implode('  |  ', $kontakParts) }}</div>
                     @endif
                 </td>
-                <td style="width: 68px; text-align: right;">
-                    @if($logoBkk && $logoBkk !== $logoSekolah)
-                        <img src="{{ $logoBkk }}" alt="Logo BKK" style="width: 54px; height: 54px; object-fit: contain;">
-                    @endif
-                </td>
+                @if($logoBkk && $logoBkk !== $logoSekolah)
+                    <td style="padding-left: 14px; text-align: center;">
+                        <img src="{{ $logoBkk }}" alt="Logo BKK" style="width: 56px; height: 56px; object-fit: contain;">
+                    </td>
+                @endif
             </tr>
         </table>
         <div class="kop-rule-thick"></div>
