@@ -80,6 +80,7 @@
                 'showSalary' => true,
                 'withApplyButton' => true,
                 'alreadyApplied' => in_array($l->id, $appliedIds),
+                'spotlight' => $aCount === 1,
             ])
         @endforeach
     </div>

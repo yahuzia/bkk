@@ -47,6 +47,7 @@ class HomeController extends Controller
         ];
 
         $lowonganTerbaru = Lowongan::with(['perusahaan', 'jurusan'])
+            ->withCount('lamarans')
             ->aktif()
             ->latest()
             ->take(6)
@@ -308,6 +309,7 @@ class HomeController extends Controller
             : collect();
 
         $candidateJobs = Lowongan::with(['perusahaan', 'jurusan'])
+            ->withCount('lamarans')
             ->aktif()
             ->latest()
             ->take(60)

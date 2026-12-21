@@ -209,7 +209,11 @@
         @endphp
         <div class="grid {{ $jobGridClass }} gap-4">
             @foreach($lowonganTerbaru as $l)
-                @include('partials.job-card', ['job' => $l])
+                @include('partials.job-card', [
+                    'job' => $l,
+                    'showSalary' => true,
+                    'spotlight' => $jobCount === 1,
+                ])
             @endforeach
         </div>
     @endif

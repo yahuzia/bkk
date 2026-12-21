@@ -52,7 +52,11 @@
     @endphp
     <div class="grid {{ $pCols }} gap-4">
         @foreach($lowongans as $l)
-            @include('partials.job-card', ['job' => $l, 'showSalary' => true])
+            @include('partials.job-card', [
+                'job' => $l,
+                'showSalary' => true,
+                'spotlight' => $pCount === 1,
+            ])
         @endforeach
     </div>
     <div class="mt-6">{{ $lowongans->links() }}</div>

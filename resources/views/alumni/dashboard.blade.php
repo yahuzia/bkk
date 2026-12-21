@@ -228,7 +228,11 @@
     @else
         <div class="grid {{ $dCols }} gap-4">
             @foreach($displayJobs as $job)
-                @include('partials.job-card', ['job' => $job])
+                @include('partials.job-card', [
+                    'job' => $job,
+                    'showSalary' => true,
+                    'spotlight' => $dCount === 1,
+                ])
             @endforeach
         </div>
     @endif
