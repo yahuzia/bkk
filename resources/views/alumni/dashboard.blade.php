@@ -1,11 +1,19 @@
+@php
+    $isKelas12 = (bool) ($alumni?->is_siswa_kelas_12 ?? false);
+@endphp
 @extends('layouts.app')
 
-@section('title', 'Dashboard Alumni')
+@section('title', $isKelas12 ? 'Dashboard Siswa Kelas 12' : 'Dashboard Alumni')
 
 @section('content')
 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900">Dashboard Alumni</h1>
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-bold text-slate-900">{{ $isKelas12 ? 'Dashboard Siswa Kelas 12' : 'Dashboard Alumni' }}</h1>
+            @if($isKelas12)
+                <span class="badge badge-blue">Siswa Aktif Kelas XII</span>
+            @endif
+        </div>
         <p class="text-sm text-slate-600">Halo, <span class="font-semibold text-slate-800">{{ auth()->user()->name }}</span>. Kelola profil, sertifikat, CV, dan lamaran kerja Anda.</p>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -61,8 +69,8 @@
             <span class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center text-xs shrink-0"><i class="fas fa-user-check"></i></span>
         </div>
         <div class="mt-3">
-            <div class="text-xl font-extrabold text-brand-700 truncate">{{ $alumni?->status_label ?? 'Belum diisi' }}</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Status tracer alumni</div>
+            <div class="text-xl font-extrabold text-brand-700 truncate">{{ $isKelas12 && $alumni?->status === 'belum_bekerja' ? 'Siswa Kelas 12' : ($alumni?->status_label ?? 'Belum diisi') }}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">{{ $isKelas12 ? 'Calon lulusan siap kerja' : 'Status tracer alumni' }}</div>
         </div>
     </div>
     <div class="card flex flex-col justify-between">

@@ -28,7 +28,7 @@ class TracerInvitation extends Model
      */
     public static function syncActiveForAlumni(?Alumni $alumni): void
     {
-        if (! $alumni) {
+        if (! $alumni || $alumni->is_siswa_kelas_12) {
             return;
         }
 

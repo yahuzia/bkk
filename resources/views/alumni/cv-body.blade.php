@@ -16,6 +16,13 @@
         ->map(fn ($item) => is_array($item) ? implode(' - ', array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', $item))) : trim((string) $item))
         ->filter()
         ->values();
+    $isKelas12 = (bool) ($alumni->is_siswa_kelas_12 ?? false);
+    $cohortSubtitle = $isKelas12
+        ? 'Siswa Aktif Kelas XII (Est. Lulus ' . ($alumni->tahun_lulus ?? '-') . ')'
+        : 'Angkatan Lulus ' . ($alumni->tahun_lulus ?? '-');
+    $eduRightLabel = $isKelas12
+        ? 'Siswa Kelas XII (Est. ' . ($alumni->tahun_lulus ?? '-') . ')'
+        : 'Lulus ' . ($alumni->tahun_lulus ?? '-');
 @endphp
 
 @if($cvTemplate === 'deskriptif')
@@ -24,7 +31,7 @@
     <div class="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight uppercase text-slate-950">{{ $fullName }}</h1>
-            <p class="text-sm font-semibold text-slate-700 mt-1">{{ $alumni->jurusan->nama ?? 'Lulusan SMK' }} &bull; Angkatan Lulus {{ $alumni->tahun_lulus ?? '-' }}</p>
+            <p class="text-sm font-semibold text-slate-700 mt-1">{{ $alumni->jurusan->nama ?? ($isKelas12 ? 'Siswa SMK' : 'Lulusan SMK') }} &bull; {{ $cohortSubtitle }}</p>
             <p class="text-xs sm:text-sm text-slate-600 mt-2">
                 Email: {{ $alumni->user->email ?? '-' }}
                 @if($alumni->user->phone) &nbsp;|&nbsp; Telepon/WA: {{ $alumni->user->phone }} @endif
@@ -41,9 +48,14 @@
     <div>
         <h3 class="text-xs font-extrabold uppercase tracking-widest text-slate-900 border-b border-slate-300 pb-1 mb-2">Ringkasan Profil</h3>
         <p class="text-sm text-slate-700 leading-relaxed">
-            Saya adalah lulusan {{ config('school.name') }} pada Program Keahlian <strong>{{ $alumni->jurusan->nama ?? '-' }}</strong>
-            tahun lulus <strong>{{ $alumni->tahun_lulus ?? '-' }}</strong>. Saat ini berstatus <strong>{{ $alumni->status_label }}</strong>
-            dan memiliki kesiapan kerja, kedisiplinan, serta kompetensi teknis sesuai bidang keahlian untuk berkontribusi di perusahaan.
+            @if($isKelas12)
+                Saya adalah siswa aktif tingkat akhir (Kelas XII) {{ config('school.name') }} pada Program Keahlian <strong>{{ $alumni->jurusan->nama ?? '-' }}</strong>
+                (perkiraan lulus <strong>{{ $alumni->tahun_lulus ?? '-' }}</strong>) yang memiliki kesiapan kerja, kedisiplinan, serta kompetensi teknis sesuai bidang keahlian untuk mengikuti rekrutmen kerja maupun magang industri.
+            @else
+                Saya adalah lulusan {{ config('school.name') }} pada Program Keahlian <strong>{{ $alumni->jurusan->nama ?? '-' }}</strong>
+                tahun lulus <strong>{{ $alumni->tahun_lulus ?? '-' }}</strong>. Saat ini berstatus <strong>{{ $alumni->status_label }}</strong>
+                dan memiliki kesiapan kerja, kedisiplinan, serta kompetensi teknis sesuai bidang keahlian untuk berkontribusi di perusahaan.
+            @endif
         </p>
     </div>
 
@@ -55,7 +67,7 @@
                     <div class="font-bold text-slate-900">{{ config('school.name') }}</div>
                     <div class="text-slate-700">Program Keahlian: {{ $alumni->jurusan->nama ?? '-' }} (NIS / NISN: {{ $alumni->nis ?? '-' }} / {{ $alumni->nisn ?? '-' }})</div>
                 </div>
-                <div class="text-xs font-semibold text-slate-500 sm:text-right">Lulus {{ $alumni->tahun_lulus ?? '-' }}</div>
+                <div class="text-xs font-semibold text-slate-500 sm:text-right">{{ $eduRightLabel }}</div>
             </div>
             @if($alumni->nama_pt)
                 <div class="flex flex-col sm:flex-row sm:justify-between pt-1">
@@ -85,7 +97,7 @@
                     <li>{{ $exp }}</li>
                 @endforeach
             @elseif(!$alumni->nama_perusahaan && !$alumni->pekerjaan)
-                <li>Lulusan baru siap kerja dengan bekal praktik kejuruan di bengkel/laboratorium sekolah dan siap mengikuti masa orientasi kerja industri.</li>
+                <li>{{ $isKelas12 ? 'Siswa aktif tingkat akhir siap kerja/magang dengan bekal praktik kejuruan di bengkel/laboratorium sekolah dan siap mengikuti orientasi kerja industri.' : 'Lulusan baru siap kerja dengan bekal praktik kejuruan di bengkel/laboratorium sekolah dan siap mengikuti masa orientasi kerja industri.' }}</li>
             @endif
         </ul>
     </div>
@@ -133,7 +145,7 @@
             </div>
             <div>
                 <h1 class="text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-white">{{ $fullName }}</h1>
-                <p class="text-sm font-semibold text-sky-300 mt-0.5">{{ $alumni->jurusan->nama ?? 'Lulusan SMK' }} &middot; Angkatan {{ $alumni->tahun_lulus ?? '-' }}</p>
+                <p class="text-sm font-semibold text-sky-300 mt-0.5">{{ $alumni->jurusan->nama ?? ($isKelas12 ? 'Siswa SMK' : 'Lulusan SMK') }} &middot; {{ $cohortSubtitle }}</p>
                 <div class="text-xs text-slate-300 mt-2 flex flex-wrap gap-x-4 gap-y-1">
                     <span><i class="far fa-envelope mr-1 text-sky-300"></i>{{ $alumni->user->email }}</span>
                     @if($alumni->user->phone)<span><i class="fas fa-phone mr-1 text-sky-300"></i>{{ $alumni->user->phone }}</span>@endif
@@ -162,7 +174,7 @@
                     <div>
                         <div class="font-bold text-slate-900">{{ config('school.name') }}</div>
                         <div class="text-slate-600">{{ $alumni->jurusan->nama ?? '-' }}</div>
-                        <div class="text-slate-400">Lulus Tahun {{ $alumni->tahun_lulus ?? '-' }}</div>
+                        <div class="text-slate-400">{{ $eduRightLabel }}</div>
                     </div>
                     @if($alumni->nama_pt)
                         <div class="pt-2 border-t border-slate-200">
@@ -192,9 +204,14 @@
             <div>
                 <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-brand-700 border-b border-slate-200 pb-1.5 mb-2.5">Ringkasan Profil</h3>
                 <p class="text-sm text-slate-700 leading-relaxed">
-                    Lulusan {{ config('school.name') }} program keahlian <strong>{{ $alumni->jurusan->nama ?? '-' }}</strong>
-                    angkatan <strong>{{ $alumni->tahun_lulus ?? '-' }}</strong> dengan kesiapan kerja profesional.
-                    Status karier saat ini: <strong>{{ $alumni->status_label }}</strong>.
+                    @if($isKelas12)
+                        Siswa aktif Kelas XII {{ config('school.name') }} program keahlian <strong>{{ $alumni->jurusan->nama ?? '-' }}</strong>
+                        (perkiraan lulus <strong>{{ $alumni->tahun_lulus ?? '-' }}</strong>) dengan bekal praktik kejuruan dan kesiapan kerja profesional.
+                    @else
+                        Lulusan {{ config('school.name') }} program keahlian <strong>{{ $alumni->jurusan->nama ?? '-' }}</strong>
+                        angkatan <strong>{{ $alumni->tahun_lulus ?? '-' }}</strong> dengan kesiapan kerja profesional.
+                        Status karier saat ini: <strong>{{ $alumni->status_label }}</strong>.
+                    @endif
                 </p>
             </div>
 

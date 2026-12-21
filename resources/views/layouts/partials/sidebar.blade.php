@@ -120,8 +120,11 @@
     @endif
 
     @if($isAlumni)
+        @php
+            $isKelas12 = (bool) ($user->alumni?->is_siswa_kelas_12 ?? false);
+        @endphp
         <div class="space-y-1">
-            <div class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">Portal Alumni</div>
+            <div class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">{{ $isKelas12 ? 'Portal Siswa Kelas 12' : 'Portal Alumni' }}</div>
             <a href="{{ route('alumni.dashboard') }}" class="{{ $linkClass(request()->routeIs('alumni.dashboard')) }}">
                 <i class="fas fa-home w-4 text-center"></i><span>Dashboard</span>
             </a>
@@ -143,20 +146,22 @@
             <a href="{{ route('alumni.rekomendasi.index') }}" class="{{ $linkClass(request()->routeIs('alumni.rekomendasi.*')) }}">
                 <i class="fas fa-hand-holding-heart w-4 text-center"></i><span>Rekomendasi Loker / PKL</span>
             </a>
-            @php
-                $pendingTracerCount = $user->alumni
-                    ? \App\Models\TracerInvitation::where('alumni_id', $user->alumni->id)
-                        ->whereNull('filled_at')
-                        ->whereHas('period', fn ($q) => $q->where('is_active', true))
-                        ->count()
-                    : 0;
-            @endphp
-            <a href="{{ route('alumni.tracer.index') }}" class="{{ $linkClass(request()->routeIs('alumni.tracer.*') || request()->routeIs('tracer.*')) }} justify-between">
-                <span class="flex items-center gap-2.5"><i class="fas fa-poll w-4 text-center"></i><span>Tracer Study</span></span>
-                @if($pendingTracerCount > 0)
-                    <span class="badge badge-amber text-[10px] py-0 px-1.5">{{ $pendingTracerCount }}</span>
-                @endif
-            </a>
+            @if(!$isKelas12)
+                @php
+                    $pendingTracerCount = $user->alumni
+                        ? \App\Models\TracerInvitation::where('alumni_id', $user->alumni->id)
+                            ->whereNull('filled_at')
+                            ->whereHas('period', fn ($q) => $q->where('is_active', true))
+                            ->count()
+                        : 0;
+                @endphp
+                <a href="{{ route('alumni.tracer.index') }}" class="{{ $linkClass(request()->routeIs('alumni.tracer.*') || request()->routeIs('tracer.*')) }} justify-between">
+                    <span class="flex items-center gap-2.5"><i class="fas fa-poll w-4 text-center"></i><span>Tracer Study</span></span>
+                    @if($pendingTracerCount > 0)
+                        <span class="badge badge-amber text-[10px] py-0 px-1.5">{{ $pendingTracerCount }}</span>
+                    @endif
+                </a>
+            @endif
             <a href="{{ route('jobfair.publik') }}" class="{{ $linkClass(request()->routeIs('jobfair.*') || request()->routeIs('alumni.jobfair.*')) }}">
                 <i class="fas fa-ticket-alt w-4 text-center"></i><span>Job Fair</span>
             </a>

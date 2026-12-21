@@ -291,11 +291,11 @@ class HomeController extends Controller
                 ->count()
             : 0;
 
-        if ($alumni) {
+        if ($alumni && ! $alumni->is_siswa_kelas_12) {
             \App\Models\TracerInvitation::syncActiveForAlumni($alumni);
         }
 
-        $pendingTracer = $alumni
+        $pendingTracer = ($alumni && ! $alumni->is_siswa_kelas_12)
             ? $alumni->tracerInvitations()
                 ->with('period')
                 ->whereNull('filled_at')

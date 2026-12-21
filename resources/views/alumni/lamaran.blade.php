@@ -8,7 +8,7 @@
         <h1 class="text-2xl font-bold text-slate-900">Lamaran Saya</h1>
         <p class="text-sm text-slate-600">Pantau progres seleksi, jadwal tes, dan wawancara dari perusahaan mitra.</p>
     </div>
-    <a href="{{ route('lowongan.publik') }}" class="btn-primary"><i class="fas fa-search"></i><span>Cari Lowongan Lain</span></a>
+    <a href="{{ route('alumni.lowongan') }}" class="btn-primary"><i class="fas fa-search"></i><span>Cari Lowongan Lain</span></a>
 </div>
 
 <div class="card">
@@ -59,7 +59,7 @@
             @empty
                 <tr>
                     <td colspan="5" class="py-8 text-center text-slate-500">
-                        Belum ada lamaran terkirim. <a class="text-brand-600 hover:underline font-semibold" href="{{ route('lowongan.publik') }}">Jelajahi lowongan</a>.
+                        Belum ada lamaran terkirim. <a class="text-brand-600 hover:underline font-semibold" href="{{ route('alumni.lowongan') }}">Jelajahi lowongan</a>.
                     </td>
                 </tr>
             @endforelse
