@@ -41,16 +41,7 @@
                         </div>
                         <div>
                             <label class="label text-xs">Kebutuhan Stan / Meja</label>
-                            <input id="kebutuhan_stan_{{ $ev->id }}" class="input text-xs" name="kebutuhan_stan" placeholder="Contoh: 1 meja, 2 kursi, stop kontak">
-                            <div class="flex flex-wrap gap-1 mt-1.5">
-                                @foreach(['1 meja, 2 kursi', '2 meja, 4 kursi', 'Stop kontak / roll kabel', 'Taplak meja', 'Papan nama stan'] as $preset)
-                                    <button type="button"
-                                            onclick="addStanNeed('kebutuhan_stan_{{ $ev->id }}', @js($preset))"
-                                            class="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-brand-400 hover:text-brand-700 text-[10px] font-medium text-slate-600">
-                                        + {{ $preset }}
-                                    </button>
-                                @endforeach
-                            </div>
+                            <input class="input text-xs" name="kebutuhan_stan" placeholder="Contoh: 1 meja, 2 kursi, stop kontak">
                         </div>
                         <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                             <input type="checkbox" name="butuh_ruang_interview" value="1" class="mt-0.5 rounded border-slate-300 text-brand-600">
@@ -63,20 +54,6 @@
         @endforeach
     </div>
 </div>
-<script>
-function addStanNeed(inputId, text) {
-    const el = document.getElementById(inputId);
-    if (!el) return;
-    const parts = el.value.split(',').map(s => s.trim()).filter(Boolean);
-    const items = text.split(',').map(s => s.trim()).filter(Boolean);
-    items.forEach(item => {
-        if (!parts.some(p => p.toLowerCase() === item.toLowerCase())) {
-            parts.push(item);
-        }
-    });
-    el.value = parts.join(', ');
-}
-</script>
 @endif
 
 <div class="card">
