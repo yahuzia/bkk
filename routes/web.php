@@ -50,6 +50,9 @@ Route::post('/job-fair/tiket/{token}/scan', [JobFairController::class, 'publicSc
     ->middleware('throttle:jobfair-scan')
     ->name('jobfair.public.scan');
 Route::get('/job-fair/tiket/{token}/cv', [JobFairController::class, 'publicTicketCvDownload'])->name('jobfair.public.cv');
+Route::post('/job-fair/tiket/{token}/cv', [JobFairController::class, 'publicTicketCvUpload'])
+    ->middleware('throttle:jobfair-register')
+    ->name('jobfair.public.cv.upload');
 Route::get('/berita', [KontenController::class, 'publicBerita'])->name('berita.publik');
 Route::get('/berita/{slug}', [KontenController::class, 'publicBeritaShow'])->name('berita.show');
 Route::get('/galeri', [KontenController::class, 'publicGaleri'])->name('galeri.publik');

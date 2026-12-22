@@ -305,7 +305,7 @@
                                 @if($p->is_umum)
                                     <a href="{{ route('jobfair.public.ticket', $p->token) }}" target="_blank" class="text-emerald-700 hover:underline">Tiket</a>
                                     @if($p->umum_cv_path)
-                                        <a href="{{ route('admin.jobfair.participant.cv', $p) }}" class="text-brand-600 hover:underline">CV PDF</a>
+                                        <a href="{{ route('admin.jobfair.participant.cv', [$p, 'inline' => 1]) }}" target="_blank" class="text-brand-600 hover:underline">Lihat CV</a>
                                     @endif
                                 @endif
                                 <button type="button" onclick="toggleEditPresensi({{ $p->id }})" class="text-amber-700 hover:underline">Edit</button>
@@ -349,7 +349,7 @@
                 </tr>
                 @endif
             @empty
-                <tr><td colspan="6" class="py-6 text-center text-slate-500">Belum ada pendaftar alumni.</td></tr>
+                <tr><td colspan="6" class="py-6 text-center text-slate-500">Belum ada peserta terdaftar.</td></tr>
             @endforelse
             </tbody>
         </table>

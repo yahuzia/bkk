@@ -10,7 +10,8 @@
     $hasApps = $applications->isNotEmpty();
     $calledApp = $applications->firstWhere('status', 'sedang_interview');
 
-    $ticketBlock = function () use ($participant) {
+    $errors = $errors ?? new \Illuminate\Support\ViewErrorBag();
+    $ticketBlock = function () use ($participant, $event, $errors) {
         ob_start();
 @endphp
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -36,15 +37,28 @@
                     <div><dt class="text-slate-500">Keahlian / Minat</dt><dd class="font-semibold text-slate-800">{{ $participant->umum_keahlian ?: '-' }}</dd></div>
                 </dl>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div class="text-slate-500">
-                    <i class="fas fa-info-circle text-brand-600 mr-1"></i>
-                    Status kehadiran: <strong class="text-slate-800">{{ $participant->checked_in_at ? 'Hadir ('.$participant->checked_in_at->format('d/m/Y H:i').')' : 'Belum Check-in di lokasi' }}</strong>
+            <div class="pt-1 space-y-2.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-slate-500">
+                        <i class="fas fa-info-circle text-brand-600 mr-1"></i>
+                        Status kehadiran: <strong class="text-slate-800">{{ $participant->checked_in_at ? 'Hadir ('.$participant->checked_in_at->format('d/m/Y H:i').')' : 'Belum Check-in di lokasi' }}</strong>
+                    </div>
+                    @if($participant->umum_cv_path)
+                        <a href="{{ route('jobfair.public.cv', $participant->token) }}" class="btn-secondary py-1.5 px-3 text-xs">
+                            <i class="fas fa-file-alt text-brand-600"></i><span>Unduh CV Saya</span>
+                        </a>
+                    @else
+                        <span class="badge badge-amber">Belum melampirkan CV</span>
+                    @endif
                 </div>
-                @if($participant->umum_cv_path)
-                    <a href="{{ route('jobfair.public.cv', $participant->token) }}" class="btn-secondary py-1.5 px-3 text-xs">
-                        <i class="fas fa-file-alt text-brand-600"></i><span>Unduh CV Saya</span>
-                    </a>
+                @if($event->status === 'dibuka')
+                    <form method="POST" action="{{ route('jobfair.public.cv.upload', $participant->token) }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 no-print">
+                        @csrf
+                        <label class="text-[11px] font-semibold text-slate-600 shrink-0">{{ $participant->umum_cv_path ? 'Ganti CV:' : 'Unggah CV (PDF/Foto, maks 5MB):' }}</label>
+                        <input type="file" name="umum_cv" accept="application/pdf,image/jpeg,image/png,image/webp" class="input py-1 text-xs flex-1 min-w-[180px]" required>
+                        <button type="submit" class="btn-primary py-1.5 px-3 text-xs shrink-0"><i class="fas fa-upload"></i><span>{{ $participant->umum_cv_path ? 'Perbarui CV' : 'Unggah CV' }}</span></button>
+                    </form>
+                    @error('umum_cv')<p class="text-rose-600 text-xs">{{ $message }}</p>@enderror
                 @endif
             </div>
         </div>
@@ -169,28 +183,40 @@
     <div id="scan-stan" class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
         <div class="card">
             <h2 class="text-base font-bold text-slate-900 mb-1">Scan QR Stan Perusahaan</h2>
-            <p class="text-xs text-slate-500 mb-3">Scan barcode stan di lokasi atau ketik kode stan (misal <code class="text-slate-800">STAN-XXXX</code>) untuk melamar / masuk antrean Walk-In.</p>
-
-            <div class="bg-slate-900 rounded-xl overflow-hidden aspect-video flex items-center justify-center relative mb-3">
-                <video id="pubScanVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
-                <canvas id="pubScanCanvas" class="hidden"></canvas>
-                <div id="pubScanPlaceholder" class="text-center text-slate-400 px-6">
-                    <i class="fas fa-qrcode text-3xl mb-2 block opacity-70"></i>
-                    <p class="text-xs">Klik <strong>Aktifkan Kamera</strong> atau masukkan kode stan di bawah.</p>
+            @if(!$isCheckedIn)
+                <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-center space-y-2">
+                    <div class="w-11 h-11 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+                        <i class="fas fa-lock"></i>
+                    </div>
+                    <div class="text-sm font-bold text-amber-950">Scan QR Stan Aktif Setelah Check-In Gerbang</div>
+                    <p class="text-xs text-amber-900 leading-relaxed">
+                        Tunjukkan <strong>Tiket QR</strong> di atas ke panitia gerbang masuk (atau scan <strong>QR Gerbang Umum</strong>) hingga status menjadi <strong>Sudah Check-in Gerbang</strong>. Setelah itu, kamera scan stan langsung terbuka otomatis.
+                    </p>
                 </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 mb-3">
-                <button type="button" id="pubStartCam" class="btn-primary text-xs"><i class="fas fa-camera"></i><span>Aktifkan Kamera</span></button>
-                <button type="button" id="pubStopCam" class="btn-secondary text-xs hidden"><i class="fas fa-stop"></i><span>Matikan</span></button>
-            </div>
-            <p id="pubCamHint" class="text-xs text-slate-500 mb-3"></p>
+            @else
+                <p class="text-xs text-slate-500 mb-3">Scan barcode stan di lokasi atau ketik kode stan (misal <code class="text-slate-800">STAN-XXXX</code>) untuk melamar / masuk antrean Walk-In.</p>
 
-            <form id="pubScanForm" method="POST" action="{{ route('jobfair.public.scan', $participant->token) }}" class="flex gap-2" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.classList.add('opacity-70');}">
-                @csrf
-                <input id="pub_qr_input" name="qr_input" value="{{ old('qr_input') }}" class="input font-mono text-xs flex-1" placeholder="Kode QR Stan / Kode Tenant" required>
-                <button type="submit" class="btn-primary text-xs shrink-0">Kirim</button>
-            </form>
-            @error('qr_input')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
+                <div class="bg-slate-900 rounded-xl overflow-hidden aspect-video flex items-center justify-center relative mb-3">
+                    <video id="pubScanVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
+                    <canvas id="pubScanCanvas" class="hidden"></canvas>
+                    <div id="pubScanPlaceholder" class="text-center text-slate-400 px-6">
+                        <i class="fas fa-qrcode text-3xl mb-2 block opacity-70"></i>
+                        <p class="text-xs">Klik <strong>Aktifkan Kamera</strong> atau masukkan kode stan di bawah.</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <button type="button" id="pubStartCam" class="btn-primary text-xs"><i class="fas fa-camera"></i><span>Aktifkan Kamera</span></button>
+                    <button type="button" id="pubStopCam" class="btn-secondary text-xs hidden"><i class="fas fa-stop"></i><span>Matikan</span></button>
+                </div>
+                <p id="pubCamHint" class="text-xs text-slate-500 mb-3"></p>
+
+                <form id="pubScanForm" method="POST" action="{{ route('jobfair.public.scan', $participant->token) }}" class="flex gap-2" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.classList.add('opacity-70');}">
+                    @csrf
+                    <input id="pub_qr_input" name="qr_input" value="{{ old('qr_input') }}" class="input font-mono text-xs flex-1" placeholder="Kode QR Stan / Kode Tenant" required>
+                    <button type="submit" class="btn-primary text-xs shrink-0">Kirim</button>
+                </form>
+                @error('qr_input')<p class="text-rose-600 text-xs mt-1">{{ $message }}</p>@enderror
+            @endif
         </div>
 
         <div class="card">

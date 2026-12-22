@@ -687,13 +687,28 @@ class JobFairController extends Controller
             $tokenCandidate = strtoupper($m[1]);
         }
 
-        $participant = JobFairParticipant::where('tipe_peserta', 'umum')
-            ->where(function ($query) use ($tokenCandidate, $q) {
+        $normPhone = $this->normalizePhoneDigits($q);
+
+        $participant = JobFairParticipant::with('jobFair:id,status')
+            ->where('tipe_peserta', 'umum')
+            ->where(function ($query) use ($tokenCandidate, $q, $normPhone) {
                 $query->where('token', $tokenCandidate)
                     ->orWhere('umum_phone', $q)
                     ->orWhere('umum_nik', $q);
+                if (strlen($normPhone) >= 6) {
+                    $query->orWhere('umum_phone', 'like', '%'.substr($normPhone, -6));
+                }
             })
             ->latest()
+            ->get()
+            ->filter(function (JobFairParticipant $p) use ($tokenCandidate, $q, $normPhone) {
+                if ($p->token === $tokenCandidate || $p->umum_nik === $q || $p->umum_phone === $q) {
+                    return true;
+                }
+
+                return strlen($normPhone) >= 6 && $this->normalizePhoneDigits($p->umum_phone) === $normPhone;
+            })
+            ->sortByDesc(fn (JobFairParticipant $p) => ($p->jobFair?->status === 'dibuka' ? 1 : 0))
             ->first();
 
         if (! $participant) {
@@ -771,6 +786,12 @@ class JobFairController extends Controller
             ->with('jobFair')
             ->firstOrFail();
 
+        abort_unless(
+            $participant->jobFair && $participant->jobFair->status === 'dibuka' && $participant->jobFair->terbuka_untuk_umum,
+            403,
+            'Event job fair ini sudah ditutup atau tidak dibuka untuk peserta umum.'
+        );
+
         $data = $request->validate(['qr_input' => ['required', 'string', 'max:500']]);
         $company = $this->resolveCompanyFromQr($data['qr_input'], $participant->job_fair_id);
 
@@ -802,11 +823,34 @@ class JobFairController extends Controller
         return $this->servePublicCvFile($participant);
     }
 
-    public function adminPublicCvDownload(JobFairParticipant $participant)
+    public function publicTicketCvUpload(Request $request, string $token)
+    {
+        $participant = JobFairParticipant::where('token', strtoupper(trim($token)))
+            ->where('tipe_peserta', 'umum')
+            ->with('jobFair')
+            ->firstOrFail();
+
+        abort_unless($participant->jobFair && $participant->jobFair->status === 'dibuka', 403, 'Event job fair sudah ditutup.');
+
+        $request->validate([
+            'umum_cv' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        if ($participant->umum_cv_path && Storage::disk('local')->exists($participant->umum_cv_path)) {
+            Storage::disk('local')->delete($participant->umum_cv_path);
+        }
+
+        $stored = $this->images->storeDocument($request->file('umum_cv'), 'jobfair-umum-cv', 'local', asyncPdf: true);
+        $participant->update(['umum_cv_path' => $stored['path']]);
+
+        return back()->with('success', 'Berkas CV berhasil diunggah dan langsung terlihat oleh stan perusahaan yang Anda lamar.');
+    }
+
+    public function adminPublicCvDownload(Request $request, JobFairParticipant $participant)
     {
         $this->admin();
 
-        return $this->servePublicCvFile($participant);
+        return $this->servePublicCvFile($participant, $request->boolean('inline'));
     }
 
     public function publicList(?TalentMatcherService $matcher = null)
@@ -1785,17 +1829,28 @@ class JobFairController extends Controller
 
         $nik = trim((string) ($data['umum_nik'] ?? '')) ?: null;
         $phone = trim($data['umum_phone']);
+        $normPhone = $this->normalizePhoneDigits($phone);
 
         $existing = JobFairParticipant::where('job_fair_id', $jobfair->id)
             ->where('tipe_peserta', 'umum')
-            ->where(function ($q) use ($nik, $phone) {
+            ->where(function ($q) use ($nik, $phone, $normPhone) {
                 if ($nik) {
                     $q->where('umum_nik', $nik)->orWhere('umum_phone', $phone);
                 } else {
                     $q->where('umum_phone', $phone);
                 }
+                if (strlen($normPhone) >= 6) {
+                    $q->orWhere('umum_phone', 'like', '%'.substr($normPhone, -6));
+                }
             })
-            ->first();
+            ->get()
+            ->first(function (JobFairParticipant $p) use ($nik, $phone, $normPhone) {
+                if (($nik && $p->umum_nik === $nik) || $p->umum_phone === $phone) {
+                    return true;
+                }
+
+                return strlen($normPhone) >= 6 && $this->normalizePhoneDigits($p->umum_phone) === $normPhone;
+            });
 
         $cvPath = $existing?->umum_cv_path;
         if ($request->hasFile('umum_cv')) {
@@ -1846,6 +1901,19 @@ class JobFairController extends Controller
         ActivityLog::record('jobfair_daftar_umum', "Peserta umum mendaftar job fair ({$jobfair->nama}): {$participant->umum_nama}", $participant);
 
         return ['participant' => $participant, 'was_existing' => false];
+    }
+
+    private function normalizePhoneDigits(?string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if ($digits === null || $digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '62')) {
+            return '0'.substr($digits, 2);
+        }
+
+        return $digits;
     }
 
     private function resolveCompanyFromQr(string $rawInput, ?int $restrictJobFairId = null): ?JobFairCompany
