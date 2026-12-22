@@ -206,56 +206,25 @@ class TalentMatcherService
     }
 
     /**
-     * Hitung kecocokan pelamar stan Job Fair (alumni dari CV, umum dari keahlian/pendidikan/CV).
+     * Hitung kecocokan pelamar stan Job Fair (khusus alumni/siswa dari CV terstruktur; peserta umum ditinjau manual).
      */
     public function scoreBoothApplication(JobFairApplication $app, JobFairCompany $company): array
     {
-        $ref = $this->buildBoothReferenceLowongan($company);
-
         if (! $app->is_umum && $app->alumni) {
-            return $this->scoreAlumniAgainstLowongan($app->alumni, $ref, true);
+            $ref = $this->buildBoothReferenceLowongan($company);
+            $result = $this->scoreAlumniAgainstLowongan($app->alumni, $ref, true);
+            $result['is_manual_review'] = false;
+
+            return $result;
         }
 
         $p = $app->participant;
-        if (! $p) {
-            return ['score' => 0, 'reasons' => []];
-        }
-
-        $criteria = $this->buildLowonganMatchCriteria($ref);
-        $keywords = $criteria['keywords'];
-        $corpus = Str::lower(trim(implode(' ', array_filter([
-            $p->umum_keahlian ?? '',
-            $p->umum_pendidikan ?? '',
-            $p->umum_asal_sekolah ?? '',
-            $app->posisi_dilamar ?? '',
-        ]))));
-
-        $score = 20; // Baseline peserta umum aktif di stan
-        $maxPossible = 40; // Baseline (20) + CV terlampir (20)
-        $reasons = [];
-
-        if ($p->umum_cv_path) {
-            $score += 20;
-            $reasons[] = 'CV terlampir';
-        }
-
-        if (! empty($keywords)) {
-            $maxPossible += 60;
-            $matched = [];
-            foreach ($keywords as $kw) {
-                if (str_contains($corpus, $kw)) {
-                    $matched[] = $kw;
-                }
-            }
-            $score += (int) round((count($matched) / count($keywords)) * 60);
-            if (! empty($matched)) {
-                $reasons[] = 'Kata kunci: ' . implode(', ', array_slice($matched, 0, 4));
-            }
-        }
+        $hasCv = (bool) $p?->umum_cv_path;
 
         return [
-            'score' => min(100, (int) round(($score / max(1, $maxPossible)) * 100)),
-            'reasons' => $reasons,
+            'score' => null,
+            'is_manual_review' => true,
+            'reasons' => [$hasCv ? 'CV terlampir (tinjau manual)' : 'Belum unggah CV'],
         ];
     }
 

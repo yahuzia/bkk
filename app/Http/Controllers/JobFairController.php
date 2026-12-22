@@ -1043,7 +1043,18 @@ class JobFairController extends Controller
         if ($request->query('sort') === 'skor') {
             $applications = $applications->sortByDesc(fn ($a) => (float) ($a->skor_rata_rata ?? -1))->values();
         } elseif ($request->query('sort') === 'cocok') {
-            $applications = $applications->sortByDesc(fn ($a) => (int) ($a->match_score ?? 0))->values();
+            $applications = $applications->sort(function ($a, $b) {
+                $aScore = $a->match_score !== null ? (int) $a->match_score : -1;
+                $bScore = $b->match_score !== null ? (int) $b->match_score : -1;
+                if ($aScore !== $bScore) {
+                    return $bScore <=> $aScore;
+                }
+
+                $aCv = $a->participant?->umum_cv_path ? 1 : 0;
+                $bCv = $b->participant?->umum_cv_path ? 1 : 0;
+
+                return $bCv <=> $aCv;
+            })->values();
         } else {
             $applications = $applications->values();
         }

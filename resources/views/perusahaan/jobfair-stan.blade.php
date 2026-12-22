@@ -143,7 +143,7 @@
                                 <span class="badge {{ $app->is_umum ? 'badge-amber' : 'badge-blue' }} text-[10px]">{{ $app->kategori_label }}</span>
                             </div>
                             <div class="text-xs text-slate-500">{{ $app->sub_judul_pelamar }}</div>
-                            @if(isset($app->match_score))
+                            @if(!$app->is_umum && $app->match_score !== null)
                                 <div class="mt-1 flex flex-wrap items-center gap-1">
                                     <span class="badge {{ $app->match_score >= 70 ? 'badge-green' : ($app->match_score >= 45 ? 'badge-blue' : 'badge-slate') }} text-[10px]">
                                         <i class="fas fa-bolt mr-0.5 text-[9px]"></i>{{ $app->match_score }}% Cocok
@@ -151,6 +151,18 @@
                                     @foreach(array_slice($app->match_reasons ?? [], 0, 2) as $mr)
                                         <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-700">{{ $mr }}</span>
                                     @endforeach
+                                </div>
+                            @elseif($app->is_umum)
+                                <div class="mt-1 flex flex-wrap items-center gap-1">
+                                    @if($app->participant?->umum_cv_path)
+                                        <span class="badge badge-slate text-[10px]">
+                                            <i class="fas fa-file-alt mr-1 text-slate-500"></i>CV Terlampir &middot; Tinjau Manual
+                                        </span>
+                                    @else
+                                        <span class="badge badge-amber text-[10px]">
+                                            <i class="fas fa-exclamation-circle mr-1"></i>Belum Unggah CV
+                                        </span>
+                                    @endif
                                 </div>
                             @endif
                             @if($app->scanned_at)
