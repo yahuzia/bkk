@@ -120,6 +120,9 @@
                         <button type="submit" class="px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50">Keluar</button>
                     </form>
                 @else
+                    <a id="guestTicketNavPill" href="#" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-bold hover:bg-brand-700 shrink-0">
+                        <i class="fas fa-ticket-alt"></i><span>Tiket Saya</span>
+                    </a>
                     <a href="{{ route('login') }}" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Masuk</a>
                     <a href="{{ route('register.alumni') }}" class="btn-primary hidden sm:inline-flex">Daftar Siswa / Alumni</a>
                 @endauth
@@ -181,6 +184,34 @@
         </div>
     @else
         <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+            @guest
+                @if(!request()->routeIs('jobfair.public.ticket*') && !request()->routeIs('login') && !request()->routeIs('register.*'))
+                    <div id="guestTicketBanner" class="hidden mb-6 rounded-2xl border border-brand-300 bg-brand-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
+                                <i class="fas fa-ticket-alt"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-slate-900">Tiket &amp; Antrean Job Fair Anda Masih Tersimpan</div>
+                                <div class="text-xs text-slate-600 mt-0.5 truncate">
+                                    <span id="guestTicketNama" class="font-semibold text-slate-800"></span>
+                                    &bull; Kode: <span id="guestTicketToken" class="font-mono font-bold text-brand-700"></span>
+                                    &bull; <span id="guestTicketEvent"></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <a id="guestTicketLink" href="#" class="btn-primary text-xs py-2 px-3.5">
+                                <span>Buka Kembali Tiket &amp; Antrean</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </a>
+                            <button type="button" id="guestTicketDismiss" title="Hapus pengingat tiket di HP ini (jika ganti peserta)" class="px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-700 hover:bg-white border border-transparent hover:border-slate-200 cursor-pointer">
+                                Peserta Lain
+                            </button>
+                        </div>
+                    </div>
+                @endif
+            @endguest
             @if(session('success'))
                 <div class="mb-6 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm flex items-start gap-2.5 no-print">
                     <i class="fas fa-check-circle mt-0.5 text-emerald-600"></i>
@@ -336,6 +367,58 @@
 
                 wrapper.appendChild(btn);
             });
+
+            // Automatic recovery banner for public Job Fair ticket holders (survives Back button & bfcache)
+            const TICKET_KEY = 'bkk_public_jobfair_ticket';
+            function syncGuestTicketReminder() {
+                const pill = document.getElementById('guestTicketNavPill');
+                const banner = document.getElementById('guestTicketBanner');
+                if (!pill && !banner) return;
+                let saved = null;
+                try {
+                    const raw = localStorage.getItem(TICKET_KEY);
+                    if (raw) saved = JSON.parse(raw);
+                } catch (_) {}
+
+                const isValid = saved
+                    && typeof saved.url === 'string'
+                    && (saved.url.startsWith(window.location.origin) || saved.url.startsWith('/job-fair/tiket/'))
+                    && (!saved.expiresAt || saved.expiresAt > Date.now());
+
+                if (!isValid) {
+                    if (saved) {
+                        try { localStorage.removeItem(TICKET_KEY); } catch (_) {}
+                    }
+                    pill?.classList.add('hidden');
+                    pill?.classList.remove('inline-flex');
+                    banner?.classList.add('hidden');
+                    return;
+                }
+
+                if (pill) {
+                    pill.href = saved.url;
+                    pill.classList.remove('hidden');
+                    pill.classList.add('inline-flex');
+                }
+                if (banner) {
+                    const namaEl = document.getElementById('guestTicketNama');
+                    const tokenEl = document.getElementById('guestTicketToken');
+                    const eventEl = document.getElementById('guestTicketEvent');
+                    const linkEl = document.getElementById('guestTicketLink');
+                    if (namaEl) namaEl.textContent = saved.nama || 'Peserta Umum';
+                    if (tokenEl) tokenEl.textContent = saved.token || '-';
+                    if (eventEl) eventEl.textContent = saved.event || 'Job Fair';
+                    if (linkEl) linkEl.href = saved.url;
+                    banner.classList.remove('hidden');
+                }
+            }
+
+            document.getElementById('guestTicketDismiss')?.addEventListener('click', () => {
+                try { localStorage.removeItem(TICKET_KEY); } catch (_) {}
+                syncGuestTicketReminder();
+            });
+            syncGuestTicketReminder();
+            window.addEventListener('pageshow', syncGuestTicketReminder);
         })();
     </script>
     @stack('scripts')

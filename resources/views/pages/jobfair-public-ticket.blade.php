@@ -67,6 +67,7 @@
             <p class="text-xs text-slate-500">{{ $event->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $event->lokasi ?? '-' }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <button type="button" id="copyTicketLinkBtn" class="btn-secondary text-xs"><i class="fas fa-link text-brand-600"></i><span>Salin Link Tiket</span></button>
             <button type="button" onclick="window.print()" class="btn-secondary text-xs"><i class="fas fa-print"></i><span>Cetak Tiket</span></button>
             <a href="{{ route('jobfair.publik') }}" class="btn-secondary text-xs">&larr; Agenda Job Fair</a>
         </div>
@@ -248,6 +249,37 @@
 <script src="{{ asset('js/jsQR.js') }}"></script>
 <script>
 (function () {
+    try {
+        localStorage.setItem('bkk_public_jobfair_ticket', JSON.stringify({
+            token: @json($participant->token),
+            url: @json(route('jobfair.public.ticket', $participant->token)),
+            nama: @json($participant->umum_nama),
+            event: @json($event->nama),
+            expiresAt: Date.now() + (3 * 24 * 60 * 60 * 1000)
+        }));
+    } catch (_) {}
+
+    const copyBtn = document.getElementById('copyTicketLinkBtn');
+    copyBtn?.addEventListener('click', async () => {
+        const ticketUrl = @json(route('jobfair.public.ticket', $participant->token));
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(ticketUrl);
+            } else {
+                const tmp = document.createElement('input');
+                tmp.value = ticketUrl;
+                document.body.appendChild(tmp);
+                tmp.select();
+                document.execCommand('copy');
+                tmp.remove();
+            }
+            copyBtn.innerHTML = '<i class="fas fa-check text-emerald-600"></i><span>Link Tersalin!</span>';
+            setTimeout(() => {
+                copyBtn.innerHTML = '<i class="fas fa-link text-brand-600"></i><span>Salin Link Tiket</span>';
+            }, 2500);
+        } catch (_) {}
+    });
+
     const qrTarget = document.getElementById('publicQrCanvas');
     if (qrTarget && typeof QRCode !== 'undefined') {
         new QRCode(qrTarget, {
