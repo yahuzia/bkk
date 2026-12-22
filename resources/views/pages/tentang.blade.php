@@ -199,37 +199,93 @@
                 Belum ada perusahaan mitra terverifikasi.
             </div>
         @else
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            @php
+                $mitraCount = $mitras->count();
+                $isSpotlightMitra = $mitraCount === 1;
+                $mitraCols = match (true) {
+                    $mitraCount === 1 => 'grid-cols-1',
+                    $mitraCount === 2 || $mitraCount === 4 => 'grid-cols-1 sm:grid-cols-2',
+                    default => 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+                };
+            @endphp
+            <div class="grid {{ $mitraCols }} gap-4">
                 @foreach($mitras as $m)
                     @php
                         $hasActiveMou = ($m->mou_nomor && (!$m->mou_berakhir || !$m->mou_berakhir->isPast()))
                             || ($m->mou_pkl_nomor && (!$m->mou_pkl_berakhir || !$m->mou_pkl_berakhir->isPast()))
                             || ($m->mou_lpk_nomor && (!$m->mou_lpk_berakhir || !$m->mou_lpk_berakhir->isPast()));
                         $monogram = strtoupper(mb_substr(trim((string) $m->nama_perusahaan), 0, 2));
+                        $aktifJobs = (int) ($m->aktif_lowongans_count ?? 0);
+                        $mitraSummary = trim(preg_replace('/\s+/', ' ', strip_tags((string) ($m->deskripsi ?: $m->alamat))));
+                        $websiteUrl = null;
+                        if (!empty($m->website)) {
+                            $candidateUrl = preg_match('~^https?://~i', trim($m->website)) ? trim($m->website) : 'https://'.trim($m->website);
+                            if (filter_var($candidateUrl, FILTER_VALIDATE_URL)) {
+                                $websiteUrl = $candidateUrl;
+                            }
+                        }
                     @endphp
-                    <div class="border border-slate-200 rounded-xl p-4 bg-white hover:border-brand-200 transition-colors flex items-start gap-3.5">
-                        @if($m->logo_path)
-                            <img src="{{ route('media.show', $m->logo_path) }}" alt="Logo {{ $m->nama_perusahaan }}" class="w-10 h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0">
-                        @else
-                            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                                {{ $monogram }}
-                            </div>
-                        @endif
-                        <div class="min-w-0 flex-1">
-                            <div class="font-bold text-slate-900 text-sm leading-snug">{{ $m->nama_perusahaan }}</div>
-                            <div class="text-xs text-slate-500 mt-0.5 truncate">{{ $m->bidang_usaha ?? ($m->is_lpk ? 'LPK Penyaluran Luar Negeri' : 'Mitra Industri') }}</div>
-                            <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
-                                @if($m->kota)
-                                    <span class="text-slate-500"><i class="fas fa-map-marker-alt mr-1 text-slate-400"></i>{{ $m->kota }}</span>
+                    <div class="{{ $isSpotlightMitra ? 'bg-gradient-to-br from-white via-white to-brand-50/40 border border-brand-200/80 p-5 sm:p-6 md:flex-row md:items-center md:justify-between md:gap-6' : 'bg-white border border-slate-200 p-4 justify-between gap-3' }} rounded-xl hover:border-brand-300 hover:shadow-sm transition-all flex flex-col gap-4">
+                        <div class="flex items-start gap-3.5 min-w-0 flex-1">
+                            @if($m->logo_path)
+                                <img src="{{ route('media.show', $m->logo_path) }}" alt="Logo {{ $m->nama_perusahaan }}" class="{{ $isSpotlightMitra ? 'w-14 h-14' : 'w-10 h-10' }} rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0">
+                            @else
+                                <div class="{{ $isSpotlightMitra ? 'w-14 h-14 text-base' : 'w-10 h-10 text-xs' }} rounded-xl bg-slate-900 text-white font-extrabold flex items-center justify-center shrink-0">
+                                    {{ $monogram }}
+                                </div>
+                            @endif
+                            <div class="min-w-0 flex-1">
+                                <div class="font-bold text-slate-900 {{ $isSpotlightMitra ? 'text-base sm:text-lg' : 'text-sm' }} leading-snug">{{ $m->nama_perusahaan }}</div>
+                                <div class="text-xs text-slate-500 mt-0.5 truncate">{{ $m->bidang_usaha ?? ($m->is_lpk ? 'LPK Penyaluran Luar Negeri' : 'Mitra Industri') }}</div>
+                                @if($isSpotlightMitra && $mitraSummary !== '')
+                                    <p class="text-xs text-slate-600 mt-2 line-clamp-2 leading-relaxed">{{ \Illuminate\Support\Str::limit($mitraSummary, 170) }}</p>
                                 @endif
-                                @if($m->is_lpk)
-                                    <span class="badge badge-green text-[10px]">LPK {{ $m->negara_tujuan ? '· '.$m->negara_tujuan : 'Luar Negeri' }}</span>
-                                @endif
-                                @if($hasActiveMou)
-                                    <span class="badge badge-blue text-[10px]">MoU Resmi</span>
-                                @endif
+                                <div class="flex flex-wrap items-center gap-2 mt-2.5 text-[11px]">
+                                    @if($m->kota)
+                                        <span class="text-slate-500"><i class="fas fa-map-marker-alt mr-1 text-slate-400"></i>{{ $m->kota }}</span>
+                                    @endif
+                                    @if($m->is_lpk)
+                                        <span class="badge badge-green text-[10px]">LPK {{ $m->negara_tujuan ? '· '.$m->negara_tujuan : 'Luar Negeri' }}</span>
+                                    @endif
+                                    @if($hasActiveMou)
+                                        <span class="badge badge-blue text-[10px]">MoU Resmi</span>
+                                    @endif
+                                    @if($websiteUrl)
+                                        <a href="{{ $websiteUrl }}" target="_blank" rel="noopener noreferrer" class="text-brand-600 hover:underline font-medium">
+                                            <i class="fas fa-globe mr-1 text-[10px]"></i>Website
+                                        </a>
+                                    @endif
+                                </div>
                             </div>
                         </div>
+
+                        @if($isSpotlightMitra)
+                            <div class="pt-3 border-t border-slate-100 md:pt-0 md:border-t-0 md:border-l md:border-slate-200/80 md:pl-6 md:w-56 shrink-0 flex flex-col justify-center gap-2 text-xs">
+                                <div class="text-slate-500">
+                                    <i class="fas fa-briefcase mr-1.5 text-brand-600"></i>
+                                    @if($aktifJobs > 0)
+                                        <strong class="text-slate-900">{{ $aktifJobs }} Lowongan Aktif</strong> tersedia
+                                    @else
+                                        <span>Belum ada lowongan aktif</span>
+                                    @endif
+                                </div>
+                                @if($aktifJobs > 0)
+                                    <a href="{{ route('lowongan.publik', ['q' => $m->nama_perusahaan]) }}" class="btn-primary w-full justify-center py-2 text-xs">
+                                        <span>Lihat Lowongan ({{ $aktifJobs }})</span>
+                                        <i class="fas fa-arrow-right"></i>
+                                    </a>
+                                @else
+                                    <a href="{{ route('lowongan.publik') }}" class="btn-secondary w-full justify-center py-2 text-xs">
+                                        <span>Lihat Bursa Lowongan</span>
+                                    </a>
+                                @endif
+                            </div>
+                        @elseif($aktifJobs > 0)
+                            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                                <span class="text-slate-500 font-medium">{{ $aktifJobs }} lowongan aktif</span>
+                                <a href="{{ route('lowongan.publik', ['q' => $m->nama_perusahaan]) }}" class="font-semibold text-brand-600 hover:underline">Lihat &rarr;</a>
+                            </div>
+                        @endif
                     </div>
                 @endforeach
             </div>

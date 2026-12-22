@@ -71,6 +71,7 @@ class HomeController extends Controller
     {
         $jurusans = Jurusan::where('is_active', true)->orderBy('nama')->get();
         $mitras = Perusahaan::where('status_verifikasi', 'disetujui')
+            ->withCount(['lowongans as aktif_lowongans_count' => fn ($q) => $q->aktif()])
             ->orderBy('nama_perusahaan')
             ->get();
 
