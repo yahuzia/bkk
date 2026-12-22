@@ -18,10 +18,14 @@
     <div class="mb-5 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-2.5 rounded-xl text-xs">{{ $message }}</div>
 @enderror
 
-<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+@php
+    $eventCount = $events->count();
+    $isSpotlightEvent = $eventCount === 1;
+@endphp
+<div class="grid {{ $isSpotlightEvent ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2' }} gap-5">
 @forelse($events as $e)
-    <div class="card flex flex-col justify-between">
-        <div>
+    <div class="card {{ $isSpotlightEvent ? 'lg:grid lg:grid-cols-12 lg:gap-7 lg:items-start p-5 sm:p-6 bg-gradient-to-br from-white via-white to-brand-50/25 border-brand-200/70' : 'flex flex-col justify-between' }}">
+        <div class="{{ $isSpotlightEvent ? 'lg:col-span-7' : '' }}">
             <div class="flex items-start justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900">{{ $e->nama }}</h2>
@@ -97,7 +101,12 @@
             @endif
         </div>
 
-        <div class="mt-5 pt-4 border-t border-slate-100">
+        <div class="{{ $isSpotlightEvent ? 'mt-5 pt-5 border-t border-slate-100 lg:mt-0 lg:pt-0 lg:border-t-0 lg:border-l lg:border-slate-200/80 lg:pl-7 lg:col-span-5' : 'mt-5 pt-4 border-t border-slate-100' }}">
+            @if($isSpotlightEvent)
+                <div class="text-xs font-extrabold uppercase tracking-wider text-brand-700 mb-3">
+                    <i class="fas fa-door-open mr-1"></i>Pendaftaran &amp; Akses Event
+                </div>
+            @endif
             @auth
                 @if(auth()->user()->hasRole('alumni'))
                     @php $reg = $e->participants->firstWhere('alumni_id', optional(auth()->user()->alumni)->id); @endphp
@@ -173,16 +182,29 @@
                 @endif
             @else
                 <div class="space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <a class="text-xs font-semibold text-brand-600 hover:underline" href="{{ route('login') }}">Masuk sebagai Alumni / Perusahaan &rarr;</a>
-                        @if($e->status === 'dibuka' && !$e->terbuka_untuk_umum)
-                            <span class="badge badge-slate text-[11px]">Khusus Alumni &amp; Siswa {{ config('school.short_name', 'SMK') }}</span>
-                        @endif
-                    </div>
+                    @if($isSpotlightEvent)
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
+                            <div class="text-xs font-bold text-slate-800">Alumni / Siswa &amp; Perusahaan Mitra</div>
+                            <p class="text-[11px] text-slate-500">Gunakan akun sekolah untuk memperoleh tiket QR pribadi, Pre-Apply CV, atau kelola stan perusahaan.</p>
+                            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                                <a class="btn-secondary text-xs py-1.5 px-3" href="{{ route('login') }}"><i class="fas fa-sign-in-alt text-brand-600"></i><span>Masuk Alumni / Perusahaan</span></a>
+                                @if($e->status === 'dibuka' && !$e->terbuka_untuk_umum)
+                                    <span class="badge badge-slate text-[11px]">Khusus Alumni &amp; Siswa {{ config('school.short_name', 'SMK') }}</span>
+                                @endif
+                            </div>
+                        </div>
+                    @else
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <a class="text-xs font-semibold text-brand-600 hover:underline" href="{{ route('login') }}">Masuk sebagai Alumni / Perusahaan &rarr;</a>
+                            @if($e->status === 'dibuka' && !$e->terbuka_untuk_umum)
+                                <span class="badge badge-slate text-[11px]">Khusus Alumni &amp; Siswa {{ config('school.short_name', 'SMK') }}</span>
+                            @endif
+                        </div>
+                    @endif
 
                     @if($e->status === 'dibuka' && $e->terbuka_untuk_umum)
                         <details {{ $errors->any() && old('_jobfair_id') == $e->id ? 'open' : '' }}>
-                            <summary class="cursor-pointer btn-primary inline-flex text-xs">
+                            <summary class="cursor-pointer btn-primary {{ $isSpotlightEvent ? 'w-full justify-center py-2.5' : 'inline-flex' }} text-xs">
                                 <i class="fas fa-user-plus"></i><span>Daftar sebagai Peserta Umum (Tanpa NIS/NISN)</span>
                             </summary>
                             <form method="POST" action="{{ route('jobfair.public.register', $e) }}" enctype="multipart/form-data" class="mt-3 space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
