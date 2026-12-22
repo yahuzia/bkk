@@ -6,27 +6,13 @@
 @php
     $hasLiveQueue = $applications->whereIn('status', ['antre_interview', 'sedang_interview'])->isNotEmpty();
     $hasWatchableQueue = $applications->whereIn('status', ['menunggu', 'antre_interview', 'sedang_interview'])->isNotEmpty();
+    $isCheckedIn = (bool) $participant->checked_in_at;
+    $hasApps = $applications->isNotEmpty();
+    $calledApp = $applications->firstWhere('status', 'sedang_interview');
+
+    $ticketBlock = function () use ($participant) {
+        ob_start();
 @endphp
-
-<div class="max-w-5xl mx-auto space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
-        <div>
-            <div class="flex flex-wrap items-center gap-2 mb-1">
-                <span class="badge badge-blue">Peserta Umum Job Fair</span>
-                <span class="badge {{ $participant->checked_in_at ? 'badge-green' : 'badge-amber' }}">
-                    {{ $participant->checked_in_at ? 'Sudah Check-in Gerbang' : 'Terdaftar (Belum Check-in)' }}
-                </span>
-            </div>
-            <h1 class="text-2xl font-bold text-slate-900">{{ $event->nama }}</h1>
-            <p class="text-xs text-slate-500">{{ $event->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $event->lokasi ?? '-' }}</p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="window.print()" class="btn-secondary text-xs"><i class="fas fa-print"></i><span>Cetak Tiket</span></button>
-            <a href="{{ route('jobfair.publik') }}" class="btn-secondary text-xs">&larr; Agenda Job Fair</a>
-        </div>
-    </div>
-
-    {{-- Tiket QR & Profil Singkat --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="card text-center flex flex-col items-center justify-center">
             <div class="text-[11px] font-bold uppercase tracking-wider text-brand-700 mb-2">Tiket QR Check-In Gerbang &amp; Stan</div>
@@ -63,16 +49,90 @@
             </div>
         </div>
     </div>
+@php
+        return ob_get_clean();
+    };
+@endphp
 
-    {{-- Antrean Walk-In Interview & Status Lamaran Stan --}}
-    <div class="card no-print">
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+        <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+                <span class="badge badge-blue">Peserta Umum Job Fair</span>
+                <span class="badge {{ $isCheckedIn ? 'badge-green' : 'badge-amber' }}">
+                    {{ $isCheckedIn ? 'Sudah Check-in Gerbang' : 'Terdaftar (Belum Check-in)' }}
+                </span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900">{{ $event->nama }}</h1>
+            <p class="text-xs text-slate-500">{{ $event->tanggal_mulai->format('d/m/Y H:i') }} &middot; {{ $event->lokasi ?? '-' }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="window.print()" class="btn-secondary text-xs"><i class="fas fa-print"></i><span>Cetak Tiket</span></button>
+            <a href="{{ route('jobfair.publik') }}" class="btn-secondary text-xs">&larr; Agenda Job Fair</a>
+        </div>
+    </div>
+
+    {{-- Panduan Alur 3 Langkah Peserta Umum --}}
+    <div class="card no-print p-4 sm:p-5 space-y-3 bg-gradient-to-r from-slate-50 via-white to-brand-50/30">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Alur Langkah Anda di Job Fair</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-xl border p-3 flex items-start gap-2.5 {{ $isCheckedIn ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900' : 'border-brand-300 bg-brand-50 text-brand-950' }}">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center font-extrabold shrink-0 {{ $isCheckedIn ? 'bg-emerald-600 text-white' : 'bg-brand-600 text-white' }}">
+                    {!! $isCheckedIn ? '<i class="fas fa-check text-[10px]"></i>' : '1' !!}
+                </span>
+                <div>
+                    <div class="font-bold">1. Check-In di Gerbang</div>
+                    <p class="mt-0.5 opacity-90">{{ $isCheckedIn ? 'Selesai. Anda sudah tercatat hadir di lokasi.' : 'Tunjukkan QR Tiket di bawah ke panitia gerbang atau scan QR Gerbang Umum.' }}</p>
+                </div>
+            </div>
+
+            <div class="rounded-xl border p-3 flex items-start gap-2.5 {{ $hasApps ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900' : ($isCheckedIn ? 'border-brand-300 bg-brand-50 text-brand-950' : 'border-slate-200 bg-white text-slate-500') }}">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center font-extrabold shrink-0 {{ $hasApps ? 'bg-emerald-600 text-white' : ($isCheckedIn ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-600') }}">
+                    {!! $hasApps ? '<i class="fas fa-check text-[10px]"></i>' : '2' !!}
+                </span>
+                <div>
+                    <div class="font-bold">2. Scan QR Stan / Pre-Apply</div>
+                    <p class="mt-0.5 opacity-90">{{ $hasApps ? 'Sudah melamar ke '.$applications->count().' stan perusahaan.' : 'Scan barcode QR di meja stan perusahaan atau klik Pre-Apply pada daftar stan.' }}</p>
+                </div>
+            </div>
+
+            <div class="rounded-xl border p-3 flex items-start gap-2.5 {{ $calledApp ? 'border-brand-500 bg-brand-600 text-white' : ($hasApps ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-slate-200 bg-white text-slate-500') }}">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center font-extrabold shrink-0 {{ $calledApp ? 'bg-white text-brand-700' : ($hasApps ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-600') }}">
+                    3
+                </span>
+                <div>
+                    <div class="font-bold">3. Antre &amp; Masuk Wawancara</div>
+                    <p class="mt-0.5 opacity-90">
+                        @if($calledApp)
+                            Giliran Anda sedang dipanggil! Segera menuju ruangan wawancara yang tertera di bawah.
+                        @elseif($hasApps)
+                            Pantau kotak antrean di bawah (update otomatis tiap 5 detik).
+                        @else
+                            Nomor antrean &amp; lokasi ruang wawancara akan muncul setelah daftar stan.
+                        @endif
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Bila belum check-in, Tiket QR ditampilkan paling atas agar mudah di-scan panitia --}}
+    @if(!$isCheckedIn)
+        {!! $ticketBlock() !!}
+    @endif
+
+    {{-- Antrean Walk-In Interview & Status Lamaran Stan (Prioritas teratas jika sudah punya lamaran) --}}
+    @if($hasApps || !$isCheckedIn)
+    <div id="antrean-stan" class="card no-print">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
             <div>
                 <h2 class="text-base font-bold text-slate-900"><i class="fas fa-list-ol text-brand-600 mr-1.5"></i>Antrean Walk-In &amp; Lamaran Stan Saya ({{ $applications->count() }})</h2>
-                <p class="text-xs text-slate-500">Pantau posisi antrean wawancara secara langsung dari halaman ini.</p>
+                <p class="text-xs text-slate-500">Status antrean, panggilan wawancara, dan lokasi ruangan diperbarui otomatis tanpa perlu refresh.</p>
             </div>
-            @if($hasLiveQueue)
-                <span class="badge badge-amber self-start sm:self-center"><i class="fas fa-sync-alt fa-spin mr-1"></i>Pembaruan otomatis aktif</span>
+            @if($hasWatchableQueue)
+                <span class="badge {{ $hasLiveQueue ? 'badge-amber' : 'badge-slate' }} self-start sm:self-center">
+                    <i class="fas fa-sync-alt fa-spin mr-1"></i>{{ $hasLiveQueue ? 'Update otomatis tiap 5 detik' : 'Pantau status otomatis' }}
+                </span>
             @endif
         </div>
 
@@ -81,61 +141,22 @@
                 Anda belum mendaftar ke stan perusahaan mana pun. Silakan pilih <strong>Pre-Apply Stan</strong> pada daftar stan di bawah atau scan QR stan saat berada di lokasi.
             </div>
         @else
-            <div class="space-y-3">
+            <div class="space-y-3.5">
                 @foreach($applications as $app)
-                    @php
-                        $comp = $app->company;
-                        $ruang = $comp?->ruang_interview ?: ($comp?->booth_kode ?: 'Stan Perusahaan');
-                        $ahead = (int) ($app->ahead_count ?? 0);
-                        $isNow = $app->status === 'sedang_interview';
-                        $isSoon = $app->status === 'antre_interview' && $ahead <= 3;
-                        $badgeClass = match($app->status) {
-                            'sedang_interview' => 'badge-blue',
-                            'antre_interview' => 'badge-amber',
-                            'selesai' => 'badge-green',
-                            'ditolak' => 'badge-red',
-                            default => 'badge-slate',
-                        };
-                    @endphp
-                    <div data-app-card="{{ $app->id }}" data-status="{{ $app->status }}" data-soon="{{ $isSoon ? '1' : '0' }}" class="border {{ $isNow ? 'border-brand-400 bg-brand-50/40' : ($isSoon ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white') }} rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div class="space-y-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-extrabold text-slate-900">{{ $comp?->perusahaan?->nama_perusahaan ?? 'Perusahaan Mitra' }}</span>
-                                <span data-q-badge class="badge {{ $badgeClass }}">{{ $app->status_label }}</span>
-                            </div>
-                            <div class="text-xs text-slate-600">
-                                Posisi: <strong>{{ $app->posisi_dilamar ?: '-' }}</strong> &bull; Tenant: <strong>{{ $comp?->booth_kode ?: '-' }}</strong>
-                                @if($comp?->butuh_ruang_interview && $comp?->ruang_interview)
-                                    &bull; Ruang Interview: <strong>{{ $comp->ruang_interview }}</strong>
-                                @endif
-                            </div>
-                            @if($isNow)
-                                <div class="text-xs font-bold text-brand-700"><i class="fas fa-bullhorn mr-1"></i>Giliran Anda sedang dipanggil sekarang di {{ $ruang }}!</div>
-                            @elseif($isSoon)
-                                <div class="text-xs font-bold text-amber-800"><i class="fas fa-bell mr-1"></i>Segera bersiap! Tinggal {{ $ahead }} peserta lagi sebelum giliran Anda.</div>
-                            @endif
-                        </div>
-                        <div class="flex items-center gap-3 shrink-0">
-                            <div class="text-center px-3.5 py-2 rounded-xl bg-white border border-slate-200">
-                                <div class="text-[10px] font-bold uppercase text-slate-400">No. Antrean</div>
-                                <div class="text-xl font-black text-brand-700 tabular-nums">#{{ $app->nomor_antrean ?? '-' }}</div>
-                            </div>
-                            @if($app->status === 'antre_interview')
-                                <div class="text-center px-3.5 py-2 rounded-xl bg-white border border-slate-200">
-                                    <div class="text-[10px] font-bold uppercase text-slate-400">Di Depan</div>
-                                    <div data-q-ahead class="text-xl font-black text-amber-700 tabular-nums">{{ $ahead }}</div>
-                                </div>
-                            @endif
-                        </div>
-                    </div>
+                    @include('partials.walkin-queue-card', [
+                        'app' => $app,
+                        'showEventName' => false,
+                        'showLamaranLink' => false,
+                    ])
                 @endforeach
             </div>
         @endif
     </div>
+    @endif
 
     {{-- Daftar Stan & Scan QR Stan --}}
     @if($event->status === 'dibuka' && $event->terbuka_untuk_umum)
-    @if(!$participant->checked_in_at)
+    @if(!$isCheckedIn)
         <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-4 text-xs flex items-start gap-3 no-print">
             <i class="fas fa-door-open text-amber-600 text-base mt-0.5 shrink-0"></i>
             <div>
@@ -144,7 +165,7 @@
             </div>
         </div>
     @endif
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
+    <div id="scan-stan" class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
         <div class="card">
             <h2 class="text-base font-bold text-slate-900 mb-1">Scan QR Stan Perusahaan</h2>
             <p class="text-xs text-slate-500 mb-3">Scan barcode stan di lokasi atau ketik kode stan (misal <code class="text-slate-800">STAN-XXXX</code>) untuk melamar / masuk antrean Walk-In.</p>
@@ -183,7 +204,12 @@
                                 @if($comp->booth_kode)<span class="badge badge-blue ml-1">{{ $comp->booth_kode }}</span>@endif
                                 @if($comp->butuh_ruang_interview)<span class="badge badge-green ml-1">Walk-In</span>@endif
                             </div>
-                            <div class="text-slate-500 mt-0.5">Posisi: {{ $comp->posisi_dibuka ?: '-' }}</div>
+                            <div class="text-slate-500 mt-0.5">
+                                Posisi: {{ $comp->posisi_dibuka ?: '-' }}
+                                @if($comp->butuh_ruang_interview && $comp->ruang_interview)
+                                    &bull; Ruang: <strong class="text-emerald-700">{{ $comp->ruang_interview }}</strong>
+                                @endif
+                            </div>
                         </div>
                         @if($already)
                             <span class="badge badge-green">Antrean #{{ $already->nomor_antrean }} ({{ $already->status_label }})</span>
@@ -200,6 +226,19 @@
             </div>
         </div>
     </div>
+    @endif
+
+    {{-- Setelah sudah Check-In, Tiket QR & Identitas diringkas ke panel lipat di bawah agar layar HP fokus ke Scan Stan & Antrean --}}
+    @if($isCheckedIn)
+        <details class="card p-4 sm:p-5">
+            <summary class="cursor-pointer font-bold text-sm text-slate-800 flex items-center justify-between gap-2 select-none">
+                <span><i class="fas fa-qrcode text-brand-600 mr-1.5"></i>Lihat Tiket QR &amp; Identitas Saya (Kode: <span class="font-mono text-brand-700">{{ $participant->token }}</span>)</span>
+                <span class="text-xs font-semibold text-brand-600">Buka / Tutup</span>
+            </summary>
+            <div class="mt-4">
+                {!! $ticketBlock() !!}
+            </div>
+        </details>
     @endif
 </div>
 @endsection
@@ -314,8 +353,16 @@
                     needReload = true;
                     return;
                 }
+                if (card.dataset.meta && item.meta_sig && card.dataset.meta !== item.meta_sig) {
+                    needReload = true;
+                    return;
+                }
+                const servEl = card.querySelector('[data-q-serving]');
+                if (servEl) servEl.textContent = item.current_serving_no ? `#${item.current_serving_no}` : 'Belum mulai';
                 const aheadEl = card.querySelector('[data-q-ahead]');
-                if (aheadEl) aheadEl.textContent = item.ahead_count;
+                if (aheadEl && !item.is_now) {
+                    aheadEl.textContent = item.ahead_count === 0 ? 'Berikutnya!' : `${item.ahead_count} peserta`;
+                }
             });
             if (calledNow && navigator.vibrate) {
                 try { navigator.vibrate([200, 100, 200]); } catch (_) {}

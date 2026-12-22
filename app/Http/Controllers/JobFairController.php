@@ -254,6 +254,7 @@ class JobFairController extends Controller
         }
 
         ActivityLog::record('jobfair_tenant_update', "Penempatan {$company->perusahaan?->nama_perusahaan} di {$company->jobFair?->nama} diperbarui (Tenant: ".($company->booth_kode ?: '-').").", $company);
+        $this->forgetBoothQueueCache($company->id);
 
         return back()->with('success', 'Penempatan tenant dan ruangan perusahaan berhasil disimpan.');
     }
@@ -1928,6 +1929,15 @@ class JobFairController extends Controller
                 $isNow = $app->status === 'sedang_interview';
                 $isSoon = $app->status === 'antre_interview' && $ahead <= 3;
 
+                $comp = $app->company;
+                $metaSig = md5(
+                    ($comp?->butuh_ruang_interview ? '1' : '0')
+                    .'|'.($comp?->ruang_interview ?? '')
+                    .'|'.($comp?->booth_kode ?? '')
+                    .'|'.($app->catatan ?? '')
+                    .'|'.($app->rekomendasi_hasil ?? '')
+                );
+
                 return [
                     'id' => $app->id,
                     'status' => $app->status,
@@ -1937,6 +1947,7 @@ class JobFairController extends Controller
                     'ahead_count' => $ahead,
                     'is_now' => $isNow,
                     'is_soon' => $isSoon,
+                    'meta_sig' => $metaSig,
                 ];
             })->values()->all(),
         ];
